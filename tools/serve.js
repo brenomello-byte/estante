@@ -11,6 +11,16 @@ const types = {
 };
 
 http.createServer((req, res) => {
+  // Só para gerar os ícones PNG a partir do navegador: PUT /__save/icon-192.png
+  if (req.method === 'PUT' && /^\/__save\/icon-\d+\.png$/.test(req.url)) {
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => {
+      fs.writeFileSync(path.join(root, req.url.slice(8)), Buffer.concat(chunks));
+      res.writeHead(204); res.end();
+    });
+    return;
+  }
   let p = decodeURIComponent(req.url.split('?')[0]);
   if (p.endsWith('/')) p += 'index.html';
   const file = path.join(root, p);

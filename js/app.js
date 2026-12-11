@@ -74,6 +74,7 @@
   }
 
   function showLogin(msg, noButton) {
+    S.started = false;
     $('app').hidden = true;
     $('album').hidden = true;
     $('login').hidden = false;
@@ -82,6 +83,7 @@
   }
 
   function startApp() {
+    S.started = true;
     $('login').hidden = true;
     $('app').hidden = false;
     S.all = Store.all();
@@ -351,7 +353,7 @@
   // ---------- tocando agora ----------
   var polling = false;
   function pollPlayer() {
-    if (document.hidden || polling) return;
+    if (!S.started || document.hidden || polling) return;
     polling = true;
     api.player().then(function (st) {
       polling = false;
@@ -820,5 +822,8 @@
     }
   }
 
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    navigator.serviceWorker.register('sw.js').catch(noop);
+  }
   boot();
 })();
