@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#111113">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<title>Estante de CDs</title>
+</head>
+<body>
+
+<div id="login" class="screen login" hidden>
+  <div class="logo">
+    <div class="al-disc out"><div class="disc"></div></div>
+    <div class="case"><div class="cov logo-cov"></div><div class="hinge"></div><div class="glare"></div></div>
+  </div>
+  <h1>Estante de CDs</h1>
+  <p id="loginMsg">Entre com sua conta do Spotify uma única vez. Depois disso, a estante fica conectada sozinha.</p>
+  <button class="btn primary big" id="bLogin">Entrar com Spotify</button>
+  <a class="demo-link" href="?demo">Ver demonstração</a>
+</div>
+
+<div id="app" hidden>
+  <header class="top">
+    <div class="brand">Minha estante</div>
+    <div class="chips" id="chips"></div>
+    <button class="ibtn" id="bFind" aria-label="Buscar na estante"></button>
+    <button class="ibtn" id="bAdd" aria-label="Adicionar álbum"></button>
+    <button class="ibtn" id="bMenu" aria-label="Menu"></button>
+  </header>
+  <div class="findbar" id="findbar" hidden>
+    <input id="find" type="search" placeholder="Buscar por álbum ou artista" autocomplete="off">
+    <button class="ibtn" id="bFindClose" aria-label="Fechar busca"></button>
+  </div>
+  <section class="crate-wrap"><div class="crate" id="crate"></div><div class="empty" id="empty" hidden></div></section>
+  <div class="ledge"></div>
+  <div class="focus-info">
+    <div class="f-title" id="fTitle"></div>
+    <div class="f-meta mono" id="fMeta"></div>
+  </div>
+  <section class="spines-wrap">
+    <div class="spines" id="spines"></div>
+    <div class="ledge"></div>
+  </section>
+  <footer class="now">
+    <div class="mini-disc" id="miniDisc"></div>
+    <button class="lcd mono" id="lcd"><span id="lcdTrack">--</span><span id="lcdText" class="lcd-text">Nada tocando</span><span id="lcdTime">--:--</span></button>
+    <button class="dev mono" id="bDevice"><span id="devIcon"></span><span id="devName">escolher aparelho</span></button>
+    <div class="ctrls">
+      <button class="ibtn big" id="bPrev" aria-label="Faixa anterior"></button>
+      <button class="ibtn big play" id="bPlay" aria-label="Tocar ou pausar"></button>
+      <button class="ibtn big" id="bNext" aria-label="Próxima faixa"></button>
+    </div>
+  </footer>
+</div>
+
+<div id="album" class="screen album" hidden>
+  <button class="back" id="bBack"><span id="backIcon"></span>Estante</button>
+  <div class="al-art" id="alArt">
+    <div class="al-disc" id="alDisc"><div class="disc" id="alDiscFace"></div></div>
+    <div class="case"><img class="cov" id="alCov" alt=""><div class="hinge"></div><div class="glare"></div></div>
+  </div>
+  <div class="al-info">
+    <div class="al-title" id="alTitle"></div>
+    <div class="al-meta mono" id="alMeta"></div>
+    <div class="al-actions">
+      <button class="btn primary" id="bAlPlay"></button>
+      <button class="btn" id="bAlShelf"></button>
+      <button class="btn" id="bAlRemove" hidden></button>
+    </div>
+    <div class="tracks" id="alTracks"></div>
+  </div>
+</div>
+
+<div id="sheet" class="sheet-bg" hidden><div class="sheet" id="sheetBox"></div></div>
+<div id="toast" class="toast" hidden></div>
+
+<script src="config.js"></script>
+<script src="js/icons.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/api.js"></script>
+<script src="js/demo.js"></script>
+<script src="js/store.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

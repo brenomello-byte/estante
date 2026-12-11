@@ -1,0 +1,103 @@
+// Chamadas à Web API do Spotify.
+var Api = (function () {
+  var BASE = 'https://api.spotify.com/v1';
+
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+  function mapAlbum(a, addedAt) {
+    var im = (a.images || []).slice().sort(function (x, y) { return (y.width || 0) - (x.width || 0); });
+    var big = im[0] ? im[0].url : '';
+    var mid = im[1] ? im[1].url : big;
+    var sm = im.length ? im[im.length - 1].url : mid;
+    return {
+      id: a.id,
+      name: a.name,
+      artist: (a.artists || []).map(function (x) { return x.name; }).join(', '),
+      year: (a.release_date || '').slice(0, 4),
+      n: a.total_tracks || 0,
+      uri: a.uri,
+      img: mid,
+      big: big,
+      sm: sm,
+      addedAt: addedAt ? Date.parse(addedAt) : 0
+    };
+  }
+
+  async function req(method, path, body, retried) {
+    var tk = await Auth.token();
+    var url = path.indexOf('http') === 0 ? path : BASE + path;
+    var opt = { method: method, headers: { Authorization: 'Bearer ' + tk } };
+    if (body !== undefined) {
+      opt.headers['Content-Type'] = 'application/json';
+      opt.body = JSON.stringify(body);
+    }
+    var r = await fetch(url, opt);
+    if (r.status === 401 && !retried) { Auth.invalidate(); return req(method, path, body, true); }
+    if (r.status === 429 && !retried) {
+      var wait = +(r.headers.get('Retry-After') || 1);
+      await sleep(Math.min(wait, 10) * 1000);
+      return req(method, path, body, true);
+    }
+    var txt = await r.text();
+    if (!r.ok) {
+      var e = new Error('http ' + r.status);
+      e.status = r.status;
+      try { e.body = JSON.parse(txt); } catch (_) { e.body = txt; }
+      throw e;
+    }
+    if (!txt) return null;
+    try { return JSON.parse(txt); } catch (_) { return null; }
+  }
+
+  function dev(id) { return id ? '?device_id=' + encodeURIComponent(id) : ''; }
+
+  return {
+    mapAlbum: mapAlbum,
+    savedAlbums: async function (onProgress) {
+      var out = [], url = '/me/albums?limit=50';
+      while (url) {
+        var j = await req('GET', url);
+        (j.items || []).forEach(function (it) { if (it.album) out.push(mapAlbum(it.album, it.added_at)); });
+        url = j.next;
+        if (onProgress) onProgress(out.length, j.total);
+      }
+      return out;
+    },
+    search: async function (q) {
+      var path = '/search?type=album&limit=20&market=from_token&q=' + encodeURIComponent(q);
+      var j;
+      try { j = await req('GET', path); } catch (e) {
+        if (e.status === 400) j = await req('GET', path.replace('limit=20', 'limit=10'));
+        else throw e;
+      }
+      return ((j && j.albums && j.albums.items) || []).filter(Boolean).map(function (a) { return mapAlbum(a); });
+    },
+    album: async function (id) {
+      var a = await req('GET', '/albums/' + id + '?market=from_token');
+      var items = a.tracks.items.slice(), next = a.tracks.next;
+      while (next) {
+        var j = await req('GET', next);
+        items = items.concat(j.items);
+        next = j.next;
+      }
+      return items.map(function (t) {
+        return { n: t.track_number, disc: t.disc_number, name: t.name, ms: t.duration_ms, uri: t.uri };
+      });
+    },
+    devices: async function () {
+      var j = await req('GET', '/me/player/devices');
+      return ((j && j.devices) || []).filter(function (d) { return d.id && !d.is_restricted; });
+    },
+    player: function () { return req('GET', '/me/player?market=from_token'); },
+    play: function (deviceId, ctx, pos) {
+      return req('PUT', '/me/player/play' + dev(deviceId), { context_uri: ctx, offset: { position: pos || 0 }, position_ms: 0 });
+    },
+    resume: function (deviceId) { return req('PUT', '/me/player/play' + dev(deviceId)); },
+    pause: function () { return req('PUT', '/me/player/pause'); },
+    next: function () { return req('POST', '/me/player/next'); },
+    prev: function () { return req('POST', '/me/player/previous'); },
+    transfer: function (deviceId, play) {
+      return req('PUT', '/me/player', { device_ids: [deviceId], play: !!play });
+    }
+  };
+})();
