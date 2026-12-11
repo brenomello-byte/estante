@@ -101,14 +101,18 @@
 
   function refreshLibrary(verbose) {
     if (verbose) toast('Atualizando a biblioteca…');
+    clearTimeout(refreshLibrary.retry);
     api.savedAlbums().then(function (lib) {
+      S.libErr = '';
       Store.setLibrary(lib);
       reloadAll();
       if (verbose) toast(lib.length + ' álbuns na sua biblioteca do Spotify');
     }, function (e) {
       if (e && e.message === 'nologin') { showLogin('Sua sessão do Spotify terminou. Entre de novo.'); return; }
-      if (verbose || !S.all.length) toast('Não consegui buscar a biblioteca. ' + errMsg(e));
-      if (!S.all.length) $('empty').textContent = 'Não consegui buscar seus álbuns. Toque no menu (⋯) e em "Atualizar biblioteca".';
+      if (verbose) toast('Não consegui buscar a biblioteca. ' + errMsg(e));
+      S.libErr = 'Não consegui buscar seus álbuns. ' + errMsg(e) + ' A estante tenta de novo sozinha a cada 15 minutos.';
+      if (!S.all.length) renderCrate();
+      refreshLibrary.retry = setTimeout(function () { refreshLibrary(false); }, 15 * 60 * 1000);
     });
   }
 
@@ -209,6 +213,7 @@
     if (!n) {
       empty.textContent = S.q ? 'Nenhum CD encontrado para "' + S.q + '".'
         : S.filter.t === 'shelf' ? 'Esta prateleira está vazia. Abra um CD e toque em "Prateleiras" para guardá-lo aqui.'
+        : S.libErr && !S.all.length ? S.libErr
         : 'Sua estante está vazia. Toque em + para adicionar álbuns.';
     }
     for (i = Math.max(0, f - RANGE); i <= Math.min(n - 1, f + RANGE); i++) {
