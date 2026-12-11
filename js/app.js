@@ -29,6 +29,8 @@
   }
   function errMsg(e) {
     if (!navigator.onLine) return 'O tablet está sem internet.';
+    var body = e && e.body ? (typeof e.body === 'string' ? e.body : JSON.stringify(e.body)) : '';
+    if (/premium/i.test(body)) return 'O Spotify só libera a estante para contas Premium ativas. Se o Premium foi ativado agora, pode levar algumas horas.';
     if (e && e.status === 429) return 'O Spotify pediu para ir mais devagar. Tente em instantes.';
     if (e && e.status === 403) return 'O Spotify recusou esse comando.';
     return 'Algo deu errado' + (e && e.status ? ' (' + e.status + ')' : '') + '. Tente de novo.';
