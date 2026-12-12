@@ -27,15 +27,6 @@
 </div>
 
 <div id="app" hidden>
-  <header class="top">
-    <div class="brand">Minha estante</div>
-    <div class="chips" id="chips"></div>
-    <button class="hbtn" id="bMood"></button>
-    <button class="hbtn" id="bDisc"></button>
-    <button class="ibtn" id="bFind" aria-label="Buscar na estante"></button>
-    <button class="ibtn" id="bAdd" aria-label="Adicionar álbum"></button>
-    <button class="ibtn" id="bMenu" aria-label="Menu"></button>
-  </header>
   <div class="findbar" id="findbar" hidden>
     <input id="find" type="search" placeholder="Buscar por álbum ou artista" autocomplete="off">
     <button class="ibtn" id="bFindClose" aria-label="Fechar busca"></button>
@@ -49,19 +40,20 @@
   </div>
   <div class="focus-info">
     <div class="fi-l" id="fiMood" hidden><button class="fbtn hot" id="bMoPlay"></button><button class="fbtn" id="bMoSwap"></button></div>
-    <div class="fi-r"><button class="fbtn" id="bOrder"></button></div>
+    <div class="fi-r"><button class="fbtn" id="bView" hidden></button></div>
     <div class="f-title" id="fTitle"></div>
-    <div class="f-meta mono" id="fMeta"></div>
+    <div class="f-meta" id="fMeta"></div>
   </div>
   <footer class="now">
-    <div class="mini-disc" id="miniDisc"></div>
-    <button class="lcd mono" id="lcd"><span id="lcdTrack">--</span><span id="lcdText" class="lcd-text">Nada tocando</span><span id="lcdTime">--:--</span></button>
-    <button class="dev mono" id="bDevice"><span id="devIcon"></span><span id="devName">escolher aparelho</span></button>
-    <div class="vol"><button class="ibtn" id="bVol" aria-label="Volume"></button><input type="range" id="vol" min="0" max="100" step="1" value="50" aria-label="Volume" disabled></div>
+    <button class="np" id="lcd"><span class="mini-disc" id="miniDisc"></span><span class="np-t" id="lcdText"></span></button>
     <div class="ctrls">
       <button class="ibtn big" id="bPrev" aria-label="Faixa anterior"></button>
       <button class="ibtn big play" id="bPlay" aria-label="Tocar ou pausar"></button>
       <button class="ibtn big" id="bNext" aria-label="Próxima faixa"></button>
+    </div>
+    <div class="now-r">
+      <button class="ibtn" id="bSound" aria-label="Volume e aparelho de som"></button>
+      <button class="ibtn" id="bPanel" aria-label="Opções da estante"></button>
     </div>
   </footer>
 </div>
@@ -118,6 +110,22 @@
   <div class="or-bar"><span id="orHint"></span><span id="orSel" hidden><button class="fbtn" id="bOrFirst">Pôr no começo</button><button class="fbtn" id="bOrLast">Pôr no fim</button></span></div>
   <div class="or-body" id="orBody"><div class="or-grid" id="orGrid"></div></div>
 </div>
+
+<div id="panel" class="sheet-bg" hidden><div class="sheet wide">
+  <div class="sh-head"><div class="sh-title">Minha estante</div><button class="ibtn" data-close="1" aria-label="Fechar" id="bPanelX"></button></div>
+  <div class="pn-grid">
+    <button class="pn" id="bMood"></button><button class="pn" id="bDisc"></button><button class="pn" id="bFind"></button>
+    <button class="pn" id="bAdd"></button><button class="pn" id="bOrder"></button><button class="pn" id="bMenu"></button>
+  </div>
+  <div class="pn-h">O que mostrar</div>
+  <div class="chips" id="chips"></div>
+</div></div>
+
+<div id="sound" class="sheet-bg" hidden><div class="sheet">
+  <div class="sh-head"><div class="sh-title">Som</div><button class="ibtn" data-close="1" aria-label="Fechar" id="bSoundX"></button></div>
+  <div class="vol"><button class="ibtn" id="bVol" aria-label="Sem som"></button><input type="range" id="vol" min="0" max="100" step="1" value="50" aria-label="Volume" disabled></div>
+  <button class="row" id="bDevice"><span id="devIcon"></span><span class="grow" id="devName">Escolher aparelho</span><span class="sub">trocar</span></button>
+</div></div>
 
 <div id="sheet" class="sheet-bg" hidden><div class="sheet" id="sheetBox"></div></div>
 <div id="toast" class="toast" hidden></div>

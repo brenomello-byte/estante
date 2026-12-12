@@ -50,9 +50,12 @@
 
   // ---------- início ----------
   function boot() {
-    $('bFind').innerHTML = ICON('search');
-    $('bAdd').innerHTML = ICON('plus');
-    $('bMenu').innerHTML = ICON('menu');
+    $('bFind').innerHTML = ICON('search') + 'Buscar na estante';
+    $('bAdd').innerHTML = ICON('plus') + 'Adicionar álbum';
+    $('bMenu').innerHTML = ICON('menu') + 'Ajustes';
+    $('bPanel').innerHTML = ICON('grid');
+    $('bSound').innerHTML = ICON('vol');
+    $('bPanelX').innerHTML = $('bSoundX').innerHTML = ICON('x');
     $('bFindClose').innerHTML = ICON('x');
     $('bPrev').innerHTML = ICON('prev');
     $('bNext').innerHTML = ICON('next');
@@ -63,14 +66,14 @@
     $('bAlRemove').innerHTML = ICON('trash') + 'Tirar da estante';
     $('bAlAdd').innerHTML = ICON('plus') + 'Pôr na estante';
     $('bAlSimilar').innerHTML = ICON('spark') + 'Parecidos';
-    $('bMood').innerHTML = ICON('sun') + 'Mood';
+    $('bMood').innerHTML = ICON('sun') + 'Mood do dia';
     $('bMoPlay').innerHTML = ICON('play') + 'Tocar misturado';
     $('quBackIcon').innerHTML = ICON('back');
     $('bQuMix').innerHTML = ICON('refresh') + 'Misturar de novo';
     $('bTrPlay').innerHTML = ICON('play') + 'Tocar';
     $('bTrAll').innerHTML = ICON('refresh') + 'Trocar todos';
     $('bMoSwap').innerHTML = ICON('swap') + 'Trocar CDs';
-    $('bOrder').innerHTML = ICON('order') + 'Organizar';
+    $('bOrder').innerHTML = ICON('order') + 'Organizar ordem';
     $('bDisc').innerHTML = ICON('compass') + 'Descobrir';
     $('dcBackIcon').innerHTML = ICON('back');
     $('bVol').innerHTML = ICON('vol');
@@ -96,7 +99,9 @@
     stage = null;
     $('app').classList.remove('stage', 'done');
     $('queue').hidden = true;
+    $('bPanel').style.visibility = '';
     qu.open = false;
+    $('panel').hidden = $('sound').hidden = true;
     $('login').hidden = false;
     if (msg) $('loginMsg').textContent = msg;
     $('bLogin').hidden = !!noButton;
@@ -194,7 +199,12 @@
     h += '<button class="chip add" data-k="new">' + ICON('plus') + 'Prateleira</button>';
     $('chips').innerHTML = h;
     $('fiMood').hidden = f.t !== 'mood';
-    $('bOrder').style.visibility = S.view.length > 1 ? '' : 'hidden';
+    $('bOrder').disabled = S.view.length < 2;
+    // na tela, só aparece o que está filtrando (e um toque volta a mostrar tudo)
+    var sv = f.t === 'shelf' && Store.shelves().filter(function (s) { return s.id === f.id; })[0];
+    var label = f.t === 'mood' && md ? md.name : f.t === 'artist' ? f.name : sv ? sv.name : '';
+    $('bView').hidden = !label;
+    $('bView').innerHTML = '<span class="nm">' + esc(label) + '</span>' + ICON('x');
   }
 
   function onChip(k) {
@@ -225,7 +235,7 @@
   function layout() {
     var h = crate.clientHeight, w = crate.clientWidth;
     if (!h || !w) return;
-    CH = Math.round(Math.min(h * 0.94, w * 0.385));
+    CH = Math.round(Math.min(h * 0.94, w * 0.42));
     CW = Math.round(CH * 1.12);
     TH = Math.max(6, Math.round(CW * 0.078)); // espessura da caixinha (~1 cm num CD real)
     CX = w / 2;
@@ -309,7 +319,7 @@
       empty.textContent = S.q ? 'Nenhum CD encontrado para "' + S.q + '".'
         : S.filter.t === 'shelf' ? 'Esta prateleira está vazia. Abra um CD e toque em "Prateleiras" para guardá-lo aqui.'
         : S.libErr && !S.all.length ? S.libErr
-        : 'Sua estante está vazia. Toque em + para adicionar álbuns.';
+        : 'Sua estante está vazia. Abra as opções, no canto de baixo, e toque em "Adicionar álbum".';
     }
     var l = visible();
     if (GLR) GLR.render(l); else drawDom(l);
@@ -396,7 +406,7 @@
   function renderFocus() {
     var a = S.view[S.focus];
     $('fTitle').textContent = a ? a.name : '';
-    $('fMeta').textContent = a ? [a.artist, a.year, a.n + ' faixas', pad2(S.focus + 1) + '/' + pad2(S.view.length)].filter(Boolean).join('  ·  ') : '';
+    $('fMeta').textContent = a ? [a.artist, a.year].filter(Boolean).join('  ·  ') : '';
   }
 
   // arrastar / tocar na caixa
@@ -489,21 +499,19 @@
     $('bPlay').innerHTML = ICON(playing ? 'pause' : 'play');
     var md = $('miniDisc');
     md.classList.toggle('spin', playing);
+    $('lcd').style.visibility = it ? '' : 'hidden'; // nada tocando: nada na tela
     var mini = '';
     if (!it) {
-      $('lcdTrack').textContent = '--';
-      $('lcdText').textContent = st && st.device ? 'Pronto em ' + st.device.name : 'Nada tocando';
-      $('lcdTime').textContent = '--:--';
+      $('lcdText').innerHTML = '';
     } else {
-      $('lcdTrack').textContent = pad2(it.track_number || 0);
-      $('lcdText').textContent = it.name + ' — ' + (it.artists || []).map(function (x) { return x.name; }).join(', ');
+      $('lcdText').innerHTML = '<b>' + esc(it.name) + '</b><i>' + esc((it.artists || []).map(function (x) { return x.name; }).join(', ')) + '</i>';
       var imgs = (it.album && it.album.images) || [];
       mini = imgs.length ? imgs[imgs.length - 1].url : '';
       tick();
     }
     if (mini !== lastMini) { md.style.backgroundImage = mini ? 'url("' + mini + '")' : ''; lastMini = mini; }
     var dev = (st && st.device) || Store.device();
-    $('devName').textContent = dev ? dev.name : 'escolher aparelho';
+    $('devName').textContent = dev ? dev.name : 'Escolher aparelho';
     $('devIcon').innerHTML = ICON(devIcon(dev && dev.type));
     syncAlbum();
     syncQueue();
@@ -514,8 +522,6 @@
     if (!it) return;
     var p = st.progress_ms + (st.is_playing ? Date.now() - S.playerAt : 0);
     if (p >= it.duration_ms && st.is_playing && !tick.wait) { tick.wait = true; setTimeout(function () { tick.wait = false; }, 3000); pollSoon(); }
-    p = Math.min(p, it.duration_ms);
-    $('lcdTime').textContent = mmss(p) + ' / ' + mmss(it.duration_ms);
   }
 
   function devId() {
@@ -664,7 +670,7 @@
   function paintVol(v) {
     var r = $('vol');
     if (v != null) { r.value = v; r.style.setProperty('--v', v + '%'); }
-    $('bVol').innerHTML = ICON(v === 0 ? 'mute' : 'vol');
+    $('bVol').innerHTML = $('bSound').innerHTML = ICON(v === 0 ? 'mute' : 'vol');
   }
   function renderVol() {
     if (Date.now() < vol.busyUntil) return;
@@ -1224,6 +1230,7 @@
         '<span class="nm">' + esc(t.name) + '<i>' + esc([a.artist, a.name].filter(Boolean).join(' · ')) + '</i></span><span class="d mono">' + mmss(t.ms) + '</span></button>';
     }).join('');
     $('queue').hidden = false;
+    $('bPanel').style.visibility = 'hidden';
     layoutArt($('quArt'));
     if (!qu.open) {
       qu.open = true;
@@ -1236,6 +1243,7 @@
     if (!qu.open) return;
     qu.open = false;
     $('queue').hidden = true;
+    $('bPanel').style.visibility = '';
     $('quFace').classList.remove('spin');
     if (!fromPop && history.state && history.state.q) { S.ignorePop = true; history.back(); }
   }
@@ -1608,7 +1616,7 @@
       }
     };
     if (perf.fps) w.insertAdjacentHTML('beforeend', '<div class="msg">Fluidez do folhear: ' + perf.fps + ' quadros por segundo' + (GLR ? ' · resolução ' + Math.round(perf.q * 100) + '%' : ' · modo simples') + '</div>');
-    openSheet('Menu', w);
+    openSheet('Ajustes', w);
   }
 
   function downloadBackup() {
@@ -1681,6 +1689,7 @@
     });
     window.addEventListener('popstate', function () {
       if (S.ignorePop) { S.ignorePop = false; return; }
+      $('panel').hidden = $('sound').hidden = true;
       if (!$('sheet').hidden) closeSheet();
       if (org) closeOrganize(true, true); // o botão voltar também salva
       else if (S.album) closeAlbum(true);
@@ -1688,6 +1697,12 @@
       else if (stage) closeStage(true);
       else if (dc.open) closeDiscover(true);
     });
+    $('bPanel').onclick = function () { $('panel').hidden = false; };
+    $('bSound').onclick = function () { $('sound').hidden = false; pollPlayer(); };
+    $('bView').onclick = function () { onChip('all'); };
+    // qualquer opção tocada fecha a janela e segue
+    $('panel').addEventListener('click', function (e) { if (e.target === this || e.target.closest('button')) this.hidden = true; }, true);
+    $('sound').addEventListener('click', function (e) { if (e.target === this || e.target.closest('[data-close], #bDevice')) this.hidden = true; }, true);
     $('bMood').onclick = openMoods;
     $('bMoPlay').onclick = playMoment;
     $('bQuBack').onclick = function () { closeQueue(); };
@@ -1737,6 +1752,7 @@
     document.addEventListener('visibilitychange', function () { if (!document.hidden) pollPlayer(); });
     document.addEventListener('keydown', function (e) {
       if (e.target.tagName === 'INPUT') return;
+      if (!$('panel').hidden || !$('sound').hidden) { if (e.keyCode === 27) $('panel').hidden = $('sound').hidden = true; return; }
       if (!$('sheet').hidden) { if (e.keyCode === 27) closeSheet(); return; }
       if (qu.open) { if (e.keyCode === 27) closeQueue(); return; }
       if (stage) { if (e.keyCode === 27) closeStage(); return; }
