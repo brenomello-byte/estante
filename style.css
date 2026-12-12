@@ -64,20 +64,8 @@ svg.i { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-widt
   -webkit-transform-style: preserve-3d; transform-style: preserve-3d; will-change: transform; }
 .jc .case { left: 0; top: 0; bottom: auto; will-change: auto; -webkit-transition: none; transition: none; }
 .jc .shade { -webkit-transition: none; transition: none; }
-.ed { position: absolute; box-sizing: border-box; }
-/* bordas: na frente a tampa fina (brilhante), um friso, e atrás a bandeja (mais grossa) */
-.ed-l, .ed-r { top: 0; width: var(--th); height: var(--ch); -webkit-transform-origin: 0 50%; transform-origin: 0 50%;
-  -webkit-transform: rotateY(90deg); transform: rotateY(90deg); }
-.ed-r { left: 100%; border-top: 1px solid rgba(255,255,255,.5); border-bottom: 1px solid rgba(255,255,255,.5);
-  background: linear-gradient(90deg, rgba(236,250,252,.55) 0, rgba(215,236,240,.32) 20%, rgba(255,255,255,.75) 21%, rgba(255,255,255,.75) 25%, rgba(190,215,222,.16) 26%, rgba(200,225,230,.24) 88%, rgba(240,252,254,.5) 100%); }
-/* lado da dobradiça: dá para ver a lombada do encarte (cor do álbum) através da bandeja */
-.ed-l { left: 0; background-color: #26262a; background-repeat: no-repeat; background-position: center; background-size: cover;
-  border-top: 1px solid rgba(255,255,255,.45); border-bottom: 1px solid rgba(255,255,255,.45);
-  box-shadow: inset 0 0 0 999px rgba(12,12,14,.42), inset 2px 0 0 rgba(255,255,255,.55), inset -2px 0 0 rgba(255,255,255,.35); }
-.ed-t, .ed-b { left: 0; width: var(--cw); height: var(--th); -webkit-transform-origin: 50% 0; transform-origin: 50% 0;
-  -webkit-transform: rotateX(-90deg); transform: rotateX(-90deg); border-left: 1px solid rgba(255,255,255,.45); border-right: 1px solid rgba(255,255,255,.45);
-  background: linear-gradient(180deg, rgba(236,250,252,.55) 0, rgba(215,236,240,.3) 20%, rgba(255,255,255,.7) 21%, rgba(255,255,255,.7) 25%, rgba(190,215,222,.14) 26%, rgba(200,225,230,.22) 88%, rgba(240,252,254,.45) 100%); }
-.ed-t { top: 0; } .ed-b { top: 100%; }
+.crate .gl { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: block; }
+.lite .case { box-shadow: none; }
 .empty { position: absolute; top: 0; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; text-align: center;
   color: var(--mut); font-size: 17px; line-height: 1.6; padding: 0 15%; }
 

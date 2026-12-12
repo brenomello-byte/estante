@@ -151,6 +151,7 @@
     renderChips();
     resetCrate();
     pos = dest = S.focus;
+    vel = 0;
     draw();
     renderFocus();
   }
@@ -183,19 +184,26 @@
   // "pos" é a posição contínua na caixa (1.0 = um CD). Tudo é redesenhado a cada quadro
   // (requestAnimationFrame): durante o arraste os CDs seguem o dedo; ao soltar, deslizam
   // com inércia e encaixam suavemente no CD mais próximo.
-  var pos = 0, dest = 0, raf = 0, lastT = 0, CX = 0, TH = 12;
+  var pos = 0, dest = 0, vel = 0, soft = false, raf = 0, lastT = 0, CX = 0, TH = 12;
+  var cvs = document.createElement('canvas');
+  cvs.className = 'gl';
+  crate.appendChild(cvs);
+  var GLR = CrateGL.create(cvs, function () { kick(); });
+  if (!GLR) { crate.removeChild(cvs); RANGE = 4; crate.classList.add('lite'); } // sem WebGL: versão simples
+  else RANGE = 7;
 
   function layout() {
     var h = crate.clientHeight, w = crate.clientWidth;
     if (!h || !w) return;
-    CH = Math.round(Math.min(h * 0.84, w * 0.32));
+    CH = Math.round(Math.min(h * 0.94, w * 0.385));
     CW = Math.round(CH * 1.12);
-    TH = Math.max(6, Math.round(CW * 0.075)); // espessura da caixinha (~1 cm num CD real)
-    CX = (w - CW) / 2;
+    TH = Math.max(6, Math.round(CW * 0.078)); // espessura da caixinha (~1 cm num CD real)
+    CX = w / 2;
     crate.style.setProperty('--ch', CH + 'px');
     crate.style.setProperty('--cw', CW + 'px');
     crate.style.setProperty('--th', TH + 'px');
     STEP = Math.max(50, CW * 0.34);
+    if (GLR) GLR.size(w, h, CW, CH, TH, h - 4 - CH);
     draw();
     if (S.album) layoutAlbum();
   }
@@ -204,14 +212,13 @@
 
   // posição de um CD a "o" CDs de distância do centro (o pode ser fracionário)
   function target(o) {
-    var s = o < 0 ? -1 : 1, a = Math.abs(o), x, z, r, sh;
-    if (a <= 1) {
-      var e = a * (2 - a); // desacelera perto do centro
-      x = a * CW * 0.62; z = 50 - a * 58; r = 70 * e; sh = a * 0.24;
-    } else {
-      x = CW * 0.62 + (a - 1) * CW * 0.16; z = -8 - (a - 1) * 7; r = 70; sh = Math.min(0.62, 0.24 + (a - 1) * 0.07);
-    }
-    return { x: CX + s * x, z: z, r: -s * r, sh: sh, a: a };
+    var s = o < 0 ? -1 : 1, a = Math.abs(o), k = Math.min(a, 1), r, x, sh;
+    k = k * k * (3 - 2 * k); // sai e chega macio no centro
+    r = 1.16 * k;
+    x = CW * 0.74 * k + Math.max(0, a - 1) * CW * 0.235;
+    sh = a <= 1 ? 0.16 * k : Math.min(0.72, 0.16 + (a - 1) * 0.085);
+    // o canto mais próximo fica sempre na linha da prateleira
+    return { x: CX + s * x, z: -Math.sin(r) * CW / 2 - Math.max(0, a - 1) * 10, r: -s * r, sh: sh, a: a };
   }
 
   function caseEl() {
@@ -219,17 +226,14 @@
     if (e) return e;
     e = document.createElement('div');
     e.className = 'jc';
-    e.innerHTML = '<div class="case"><img class="cov" alt="" draggable="false" decoding="async"><div class="hinge"></div><div class="glare"></div><div class="shade"></div></div>' +
-      '<div class="ed ed-l"></div><div class="ed ed-r"></div><div class="ed ed-t"></div><div class="ed ed-b"></div>';
+    e.innerHTML = '<div class="case"><img class="cov" alt="" draggable="false"><div class="hinge"></div><div class="shade"></div></div>';
     e._img = e.querySelector('.cov');
     e._sh = e.querySelector('.shade');
-    e._sp = e.querySelector('.ed-l');
     return e;
   }
   function freeCase(e) {
     crate.removeChild(e);
     e._img.removeAttribute('src');
-    e._sp.style.backgroundImage = '';
     pool.push(e);
   }
   function resetCrate() {
@@ -237,58 +241,118 @@
     live = {};
   }
 
+  // do mais distante ao mais próximo do centro (o da frente é desenhado por último)
+  function visible() {
+    var n = S.view.length, c = Math.round(pos), l = [];
+    for (var i = Math.max(0, c - RANGE); i <= Math.min(n - 1, c + RANGE); i++) {
+      var t = target(i - pos);
+      t.i = i;
+      t.a0 = t.a;
+      t.a = S.view[i];
+      l.push(t);
+    }
+    return l.sort(function (x, y) { return y.a0 - x.a0; });
+  }
+  function drawDom(l) {
+    var keep = {};
+    l.forEach(function (t, order) {
+      var e = live[t.i];
+      keep[t.i] = 1;
+      if (!e) {
+        e = caseEl();
+        e._img.src = t.a.img || '';
+        e.setAttribute('data-i', t.i);
+        crate.appendChild(e);
+        live[t.i] = e;
+      }
+      e.style.transform = 'translate3d(' + (t.x - CW / 2).toFixed(1) + 'px,0,' + t.z.toFixed(1) + 'px) rotateY(' + t.r.toFixed(4) + 'rad)';
+      e.style.zIndex = order + 1;
+      e._sh.style.opacity = t.sh.toFixed(2);
+    });
+    for (var k in live) if (!keep[k]) { freeCase(live[k]); delete live[k]; }
+  }
   function draw() {
-    var n = S.view.length, keep = {}, i;
-    var empty = $('empty');
-    empty.hidden = n > 0;
+    var n = S.view.length, empty = $('empty');
+    if (empty.hidden !== n > 0) empty.hidden = n > 0;
     if (!n) {
       empty.textContent = S.q ? 'Nenhum CD encontrado para "' + S.q + '".'
         : S.filter.t === 'shelf' ? 'Esta prateleira está vazia. Abra um CD e toque em "Prateleiras" para guardá-lo aqui.'
         : S.libErr && !S.all.length ? S.libErr
         : 'Sua estante está vazia. Toque em + para adicionar álbuns.';
     }
-    var c = Math.round(pos);
-    for (i = Math.max(0, c - RANGE); i <= Math.min(n - 1, c + RANGE); i++) {
-      keep[i] = 1;
-      var e = live[i];
-      if (!e) {
-        e = caseEl();
-        var a = S.view[i];
-        e._img.src = a.img || '';
-        e._sp.style.backgroundImage = a.sm || a.img ? 'url("' + (a.sm || a.img) + '")' : '';
-        e.setAttribute('data-i', i);
-        crate.appendChild(e);
-        live[i] = e;
-      }
-      var t = target(i - pos);
-      var tr = 'translate3d(' + t.x.toFixed(1) + 'px,0,' + t.z.toFixed(1) + 'px) rotateY(' + t.r.toFixed(2) + 'deg)';
-      e.style.webkitTransform = tr;
-      e.style.transform = tr;
-      e.style.zIndex = 2000 - Math.round(t.a * 40) * 2 + (i < pos ? 1 : 0);
-      e._sh.style.opacity = t.sh.toFixed(3);
-    }
-    for (var k in live) if (!keep[k]) { freeCase(live[k]); delete live[k]; }
-    var f = n ? Math.max(0, Math.min(n - 1, c)) : 0;
-    if (f !== S.focus) { S.focus = f; renderFocus(); }
+    var l = visible();
+    if (GLR) GLR.render(l); else drawDom(l);
+    var f = n ? Math.max(0, Math.min(n - 1, Math.round(pos))) : 0;
+    if (f !== S.focus) { S.focus = f; lazyFocus(); }
   }
   function renderCrate() { draw(); }
 
+  // o texto embaixo muda no máximo 8 vezes por segundo (mexer em texto é caro no tablet)
+  var focusT = 0;
+  function lazyFocus() {
+    if (focusT) return;
+    focusT = setTimeout(function () { focusT = 0; renderFocus(); }, 120);
+  }
+
+  // ---------- fluidez: mede os quadros e, se o aparelho não acompanhar, reduz a resolução ----------
+  var perf = { n: 0, t: 0, q: 1, fps: 0 }, QK = 'estante.quality';
+  try { perf.q = Math.max(0.55, Math.min(1, +localStorage.getItem(QK) || 1)); } catch (e) { perf.q = 1; }
+  if (GLR) GLR.quality(perf.q);
+  function measure(dt) {
+    if (dt > 250) return; // aba escondida ou outra pausa
+    perf.n++;
+    perf.t += dt;
+    if (perf.n < 45) return;
+    var avg = perf.t / perf.n;
+    perf.fps = Math.round(1000 / avg);
+    perf.n = perf.t = 0;
+    perf.slow = avg > 21 ? (perf.slow || 0) + 1 : 0;
+    if (GLR && perf.slow >= 2 && perf.q > 0.56) {
+      perf.slow = 0;
+      perf.q = Math.max(0.55, perf.q - 0.15);
+      GLR.quality(perf.q);
+      try { localStorage.setItem(QK, perf.q.toFixed(2)); } catch (e) { /* ignora */ }
+    }
+  }
+
+  // Física: mola com amortecimento crítico. Ao soltar, continua na velocidade do dedo, sem tranco,
+  // vai perdendo força e encaixa exatamente num CD.
   function frame(ts) {
     raf = 0;
-    var dt = lastT ? Math.min(50, ts - lastT) : 16;
+    var dt = lastT ? ts - lastT : 16;
+    if (lastT) measure(dt);
     lastT = ts;
-    if (drag) { draw(); return; }
-    var d = dest - pos;
-    if (Math.abs(d) < 0.0015) { pos = dest; draw(); lastT = 0; return; }
-    pos += d * (1 - Math.exp(-dt / 110));
+    dt = Math.min(64, Math.max(1, dt)) / 1000;
+    if (drag && drag.moved) {
+      // segue o dedo; o pequeno filtro tira o tremor do toque
+      var gap = drag.want - pos, still = Math.abs(gap) < 0.0005;
+      pos += gap * (1 - Math.exp(-dt * 60));
+      draw();
+      if (still) { lastT = 0; return; }
+      raf = requestAnimationFrame(frame);
+      return;
+    }
+    var d = pos - dest, w = soft && Math.abs(d) > 0.7 ? 3.6 : 9.5;
+    if (Math.abs(d) < 0.001 && Math.abs(vel) < 0.02) { pos = dest; vel = 0; setMoving(false); draw(); lastT = 0; return; }
+    var k = (vel + w * d) * dt, e = Math.exp(-w * dt);
+    pos = dest + (d + k) * e;
+    vel = (vel - w * k) * e;
     draw();
     raf = requestAnimationFrame(frame);
+  }
+  function setMoving(m) {
+    S.moving = m;
+    if (!GLR) return;
+    GLR.moving = m;
+    if (!m) for (var i = 1; i <= 5; i++) [S.focus - RANGE - i, S.focus + RANGE + i].forEach(function (k) { if (S.view[k]) GLR.preload(S.view[k]); });
   }
   function kick() { if (!raf) raf = requestAnimationFrame(frame); }
 
   function setFocus(i) {
     if (!S.view.length) return;
     dest = clampPos(Math.round(i));
+    soft = false;
+    setMoving(true);
     kick();
   }
 
@@ -301,45 +365,59 @@
   // arrastar / tocar na caixa
   var drag = null;
   crate.addEventListener('pointerdown', function (e) {
-    if (!S.view.length) return;
-    drag = { x: e.clientX, p: pos, moved: false, hist: [[e.clientX, Date.now()]] };
+    if (!S.view.length || drag) return;
+    // tocar com a caixa em movimento "segura" os CDs, como a mão
+    drag = { id: e.pointerId, x: e.clientX, p: pos, want: pos, moved: false, caught: Math.abs(vel) > 0.8, hist: [[e.clientX, e.timeStamp]] };
+    vel = 0;
     dest = pos;
     try { crate.setPointerCapture(e.pointerId); } catch (_) {}
   });
   crate.addEventListener('pointermove', function (e) {
-    if (!drag) return;
-    var dx = e.clientX - drag.x, now = Date.now();
-    if (Math.abs(dx) > 8) drag.moved = true;
-    drag.hist.push([e.clientX, now]);
-    if (drag.hist.length > 6) drag.hist.shift();
-    if (!drag.moved) return;
-    var p = drag.p - dx / STEP, max = S.view.length - 1;
+    if (!drag || e.pointerId !== drag.id) return;
+    drag.hist.push([e.clientX, e.timeStamp]);
+    if (drag.hist.length > 12) drag.hist.shift();
+    if (!drag.moved) {
+      if (Math.abs(e.clientX - drag.x) < 8) return;
+      drag.moved = true;
+      drag.x = e.clientX; // começa daqui, sem pulo
+      setMoving(true);
+    }
+    var p = drag.p - (e.clientX - drag.x) / STEP, max = S.view.length - 1;
     // nas pontas, resiste como um elástico
     if (p < 0) p = p * 0.35; else if (p > max) p = max + (p - max) * 0.35;
-    pos = p;
+    drag.want = p;
     kick();
   });
   function endDrag(e, cancel) {
-    if (!drag) return;
+    if (!drag || e.pointerId !== drag.id) return;
     var d = drag;
     drag = null;
     if (!d.moved) {
-      dest = clampPos(Math.round(pos));
-      kick();
-      if (cancel) return;
-      var hit = document.elementFromPoint(e.clientX, e.clientY);
-      var c = hit && hit.closest ? hit.closest('.jc') : null;
-      if (!c) return;
-      var i = +c.getAttribute('data-i');
-      if (i === S.focus && Math.abs(pos - i) < 0.3) openAlbum(S.view[i]); else setFocus(i);
+      var hit = null;
+      if (!cancel && !d.caught) {
+        var b = crate.getBoundingClientRect(), l = visible();
+        if (GLR) hit = GLR.hit(l, e.clientX - b.left, e.clientY - b.top);
+        else {
+          var el0 = document.elementFromPoint(e.clientX, e.clientY), c = el0 && el0.closest ? el0.closest('.jc') : null;
+          if (c) hit = { i: +c.getAttribute('data-i') };
+        }
+      }
+      if (hit && hit.i === S.focus && Math.abs(pos - hit.i) < 0.3) { setFocus(hit.i); openAlbum(S.view[hit.i]); }
+      else setFocus(hit ? hit.i : pos);
       return;
     }
-    // velocidade dos últimos ~100 ms do dedo
-    var h = d.hist, now = Date.now(), j = h.length - 1;
-    while (j > 0 && now - h[j - 1][1] < 100) j--;
-    var v = 0, dtm = now - h[j][1];
-    if (dtm > 0 && now - h[h.length - 1][1] < 60) v = (h[h.length - 1][0] - h[j][0]) / Math.max(16, dtm);
-    dest = clampPos(Math.round(pos - v * 300 / STEP));
+    // velocidade dos últimos ~90 ms do dedo
+    var h = d.hist, last = h[h.length - 1], j = h.length - 1;
+    while (j > 0 && last[1] - h[j - 1][1] < 90) j--;
+    var ms = last[1] - h[j][1], v = 0;
+    if (!cancel && ms > 8 && e.timeStamp - last[1] < 70) v = (h[j][0] - last[0]) / ms * 1000 / STEP;
+    v = Math.max(-45, Math.min(45, v));
+    vel = v;
+    soft = Math.abs(v) > 2.5;
+    var to = Math.round(pos + v / (soft ? 3.6 : 9.5));
+    // um peteleco curto sempre passa pelo menos um CD
+    if (Math.abs(v) > 1.2 && to === Math.round(d.p)) to += v > 0 ? 1 : -1;
+    dest = clampPos(to);
     kick();
   }
   crate.addEventListener('pointerup', function (e) { endDrag(e, false); });
@@ -350,10 +428,11 @@
     var dd = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY, now = Date.now();
     if (Math.abs(dd) > 4 && now - wheelAt > 60) { wheelAt = now; setFocus(dest + (dd > 0 ? 1 : -1)); }
   });
+
   // ---------- tocando agora ----------
   var polling = false;
   function pollPlayer() {
-    if (!S.started || document.hidden || polling) return;
+    if (!S.started || document.hidden || polling || S.moving || drag) return;
     polling = true;
     api.player().then(function (st) {
       polling = false;
@@ -628,59 +707,95 @@
     return Promise.all([worker(), worker(), worker()]).then(function () { return out.filter(Boolean); });
   }
 
+  // discos com som parecido: {genres, sound, more} (nomes; ainda sem procurar no Spotify)
+  function soundalike(a) {
+    if (DEMO) return api.soundalike(a);
+    var tr = S.tracks[a.id] ? Promise.resolve(S.tracks[a.id]) : api.album(a.id).then(function (l) { S.tracks[a.id] = l; return l; });
+    return tr.then(function (l) { return Similar.album(a.id, mainArtist(a), l.map(function (t) { return t.name; })); });
+  }
+  // troca os nomes por álbuns do Spotify, mostrando aos poucos, na ordem
+  function resolveAlbums(list, max, skip, alive, onPart) {
+    if (DEMO) return Promise.resolve(list.slice(0, max));
+    var out = [], i = 0, done = 0;
+    function have() { return out.filter(Boolean).filter(function (x) { return !skip[x.id]; }); }
+    function worker() {
+      if (i >= list.length || !alive() || have().length >= max) return Promise.resolve();
+      var k = i++;
+      return api.findAlbum(list[k].artist, list[k].album).then(function (x) { out[k] = x; }, function () { out[k] = null; }).then(function () {
+        if (++done % 4 === 0 && onPart && alive() && have().length) onPart(have().slice(0, max));
+        return worker();
+      });
+    }
+    return Promise.all([worker(), worker(), worker()]).then(function () { return have().slice(0, max); });
+  }
+  function genreName(g) { return g.charAt(0).toUpperCase() + g.slice(1); }
+
   function discoverHome() {
     showDiscover();
-    var g = ++dc.gen, arts = {}, skip = {};
-    S.all.forEach(function (a) { arts[mainArtist(a)] = 1; skip[a.id] = 1; });
-    // tenta até 6 artistas da estante, até achar 3 com artistas parecidos
-    var names = shuffle(Object.keys(arts).filter(Boolean)).slice(0, 6), found = 0;
+    var g = ++dc.gen, skip = {}, usedArt = {}, found = 0;
+    function alive() { return g === dc.gen; }
+    S.all.forEach(function (a) { skip[a.id] = 1; });
+    // até 6 discos da estante (de artistas diferentes), até achar 3 com parecidos
+    var picks = shuffle(S.all.slice()).filter(function (a) { var n = norm(mainArtist(a)); if (usedArt[n]) return false; usedArt[n] = 1; return true; }).slice(0, 6);
     $('dcTitle').textContent = 'Descobrir';
-    $('dcBody').innerHTML = '<div class="msg dc-wait" id="dcWait">Procurando discos parecidos com os seus…</div>' + secHtml('dcnew', 'Lançamentos');
+    $('dcBody').innerHTML = '<div class="msg dc-wait" id="dcWait">Procurando discos com o som dos seus…</div>' + secHtml('dcnew', 'Lançamentos');
     $('dcBody').scrollTop = 0;
     var p = Promise.resolve();
-    names.forEach(function (n, i) {
+    picks.forEach(function (a, i) {
       p = p.then(function () {
-        if (g !== dc.gen || found >= 3) return null;
-        return similarNames(n).then(function (sim) {
-          if (g !== dc.gen || !sim.length) return null;
-          return albumsFromArtists(sim, 10, skip).then(function (l) {
-            if (g !== dc.gen || found >= 3 || l.length < 2) return;
+        if (!alive() || found >= 3) return null;
+        return soundalike(a).then(function (r) {
+          if (!alive()) return null;
+          return resolveAlbums(r.sound.concat(r.more), 10, skip, alive).then(function (l) {
+            if (!alive() || l.length < 3) return;
             found++;
-            l.forEach(function (a) { skip[a.id] = 1; });
-            var wait = $('dcWait');
-            wait.insertAdjacentHTML('beforebegin', secHtml('dcs' + i, 'Parecido com ' + n));
+            l.forEach(function (x) { skip[x.id] = 1; });
+            $('dcWait').insertAdjacentHTML('beforebegin', secHtml('dcs' + i, 'No som de ' + a.name + (r.genres.length ? '  ·  ' + r.genres.slice(0, 2).join(', ') : '')));
             fillSec('dcs' + i, l);
           });
-        }, noop);
+        }).catch(noop);
       });
     });
     p.then(function () {
-      if (g !== dc.gen) return;
       var wait = $('dcWait');
-      if (!wait) return;
+      if (!alive() || !wait) return;
       if (found) wait.parentNode.removeChild(wait);
       else wait.textContent = S.all.length ? 'Não consegui achar discos parecidos agora. Tente mais tarde, ou abra um CD e toque em "Parecidos".' : 'Adicione CDs à estante para receber sugestões.';
     });
-    api.newReleases().then(function (l) { if (g === dc.gen) fillSec('dcnew', l); },
-      function (e) { if (g === dc.gen) fillSec('dcnew', [], errMsg(e)); });
+    api.newReleases().then(function (l) { if (alive()) fillSec('dcnew', l); },
+      function (e) { if (alive()) fillSec('dcnew', [], errMsg(e)); });
   }
 
   function discoverSimilar(a, replace) {
     showDiscover(replace);
     var g = ++dc.gen, name = mainArtist(a), skip = {};
+    function alive() { return g === dc.gen; }
     skip[a.id] = 1;
     $('dcTitle').textContent = 'Parecidos com ' + a.name;
-    $('dcBody').innerHTML = secHtml('dcsim', 'Artistas parecidos com ' + name) + secHtml('dcmore', 'Mais de ' + name);
+    $('dcBody').innerHTML = secHtml('dcsim', 'Com o mesmo som');
     $('dcBody').scrollTop = 0;
-    var more = a.artistId && !DEMO ? api.artistAlbums(a.artistId) : api.albumsByArtist(name);
-    more.then(function (l) {
-      if (g === dc.gen) fillSec('dcmore', l.filter(function (x) { return !skip[x.id] && norm(x.name) !== norm(a.name); }), 'Não achei outros álbuns de ' + name + '.');
-    }, function (e) { if (g === dc.gen) fillSec('dcmore', [], errMsg(e)); });
-    similarNames(name).then(function (sim) {
-      if (g !== dc.gen) return null;
-      if (!sim.length) { fillSec('dcsim', [], 'Não achei artistas parecidos com ' + name + '.'); return null; }
-      return albumsFromArtists(sim, 14, skip).then(function (l) { if (g === dc.gen) fillSec('dcsim', l, 'Não achei álbuns parecidos.'); });
-    }, function () { if (g === dc.gen) fillSec('dcsim', [], 'Não consegui buscar parecidos agora. Tente mais tarde.'); });
+    function byArtist() {
+      // disco pouco conhecido, sem dados de gênero: usa os artistas mais próximos
+      return similarNames(name).then(function (n) { return albumsFromArtists(n, 14, skip); }).then(function (l) {
+        if (alive()) fillSec('dcsim', l, 'Este disco é raro: não achei parecidos com ele.');
+      });
+    }
+    soundalike(a).then(function (r) {
+      if (!alive()) return null;
+      if (!r.sound.length && !r.more.length) return byArtist();
+      // poucos parecidos pelo som: junta com os do mesmo gênero numa lista só
+      if (r.sound.length < 5) r = { genres: r.genres, sound: [], more: r.sound.concat(r.more) };
+      var two = r.sound.length > 0 && r.more.length > 0;
+      if (r.genres.length) $('dcsim').querySelector('h3').textContent = (r.sound.length ? 'Com o mesmo som' : 'Mais do mesmo gênero') + '  ·  ' + r.genres.slice(0, 3).map(genreName).join(', ');
+      return resolveAlbums(r.sound.length ? r.sound : r.more, 14, skip, alive, function (l) { fillSec('dcsim', l); }).then(function (l) {
+        if (!alive()) return null;
+        fillSec('dcsim', l, 'Não achei esses discos no Spotify.');
+        l.forEach(function (x) { skip[x.id] = 1; });
+        if (!two) return null;
+        $('dcBody').insertAdjacentHTML('beforeend', secHtml('dcgen', 'Mais de ' + r.genres.slice(0, 2).map(genreName).join(' e ')));
+        return resolveAlbums(r.more, 12, skip, alive).then(function (m) { if (alive()) fillSec('dcgen', m, 'Nada novo por aqui.'); });
+      });
+    }).catch(function () { if (alive()) fillSec('dcsim', [], 'Não consegui buscar parecidos agora. Tente mais tarde.'); });
   }
 
   function discoverSearch() {
@@ -891,6 +1006,7 @@
         b.querySelector('.grow').textContent = 'Toque de novo para sair (as prateleiras continuam salvas)';
       }
     };
+    if (perf.fps) w.insertAdjacentHTML('beforeend', '<div class="msg">Fluidez do folhear: ' + perf.fps + ' quadros por segundo' + (GLR ? ' · resolução ' + Math.round(perf.q * 100) + '%' : ' · modo simples') + '</div>');
     openSheet('Menu', w);
   }
 

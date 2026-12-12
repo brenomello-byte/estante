@@ -76,6 +76,10 @@ var Demo = (function () {
         albums.forEach(function (a) { if (a.artist !== name && !seen[a.artist]) { seen[a.artist] = 1; out.push(a.artist); } });
         return later(out.slice(0, 8));
       },
+      soundalike: function (a) {
+        var o = albums.filter(function (x) { return x.artist !== a.artist; });
+        return later({ genres: ['city pop', 'rock'], sound: o.slice(0, 10), more: o.slice(10, 18) });
+      },
       setVolume: function (v) { if (st && st.device) st.device.volume_percent = v; return later(null); },
       player: function () { return later(state()); },
       play: function (devId, uri, pos) {

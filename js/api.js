@@ -5,6 +5,9 @@ var Api = (function () {
   var MARKET = 'BR';
 
   function norm(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim(); }
+  // aspas e hífens tipográficos viram os comuns; "key" compara só letras e números
+  function plain(s) { return String(s || '').replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '').replace(/[\u2010-\u2015]/g, '-').replace(/\u2026/g, '...'); }
+  function key(s) { s = norm(plain(s)); return s.replace(/&/g, 'and').replace(/[\s'".,!?:;\-*()\[\]\/]+/g, '') || s; }
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
   function mapAlbum(a, addedAt) {
@@ -85,6 +88,24 @@ var Api = (function () {
       return ((j && j.albums && j.albums.items) || []).filter(function (a) {
         return a && a.album_type === 'album' && a.artists && a.artists[0] && norm(a.artists[0].name) === n;
       }).map(function (a) { return mapAlbum(a); });
+    },
+    // acha no Spotify um disco pelo nome e artista
+    findAlbum: async function (artist, name) {
+      artist = plain(artist); name = plain(name);
+      var q = 'album:"' + name.replace(/"/g, '') + '" artist:"' + artist.replace(/"/g, '') + '"';
+      var j = await req('GET', '/search?type=album&limit=10&market=' + MARKET + '&q=' + encodeURIComponent(q));
+      var n = key(name), ar = key(artist), best = null, bs = 0;
+      ((j && j.albums && j.albums.items) || []).forEach(function (a) {
+        if (!a || !a.artists || !a.artists[0]) return;
+        var an = key(a.name), who = key(a.artists[0].name);
+        // artista em japonês etc.: o Spotify mostra o nome no nosso alfabeto; aí vale o título idêntico
+        var other = /[^\u0000-\u024f\u2000-\u206f]/.test(artist) && an === n;
+        if (!other && who !== ar && ar.indexOf(who) !== 0 && who.indexOf(ar) !== 0) return;
+        if (an.indexOf(n) !== 0 && n.indexOf(an) !== 0) return;
+        var sc = (an === n ? 3 : 1) + (a.album_type === 'album' ? 3 : 0);
+        if (sc > bs) { bs = sc; best = a; }
+      });
+      return best && best.album_type !== 'single' ? mapAlbum(best) : null;
     },
     artistAlbums: async function (id) {
       var j = await req('GET', '/artists/' + id + '/albums?include_groups=album&limit=10&market=from_token');
