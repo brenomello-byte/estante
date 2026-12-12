@@ -42,7 +42,9 @@ var Auth = (function () {
       code_challenge_method: 'S256',
       code_challenge: b64url(new Uint8Array(dig)),
       scope: CONFIG.SCOPES,
-      state: st
+      state: st,
+      // Sempre mostra a tela de permissão, com o "Não é você?" para trocar de conta.
+      show_dialog: 'true'
     });
   }
 
