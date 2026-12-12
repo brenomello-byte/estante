@@ -23,7 +23,11 @@ var Auth = (function () {
     }).join('&');
   }
   function load() {
-    try { return JSON.parse(localStorage.getItem(KEY)) || null; } catch (e) { return null; }
+    var t = null;
+    try { t = JSON.parse(localStorage.getItem(KEY)) || null; } catch (e) { t = null; }
+    // Login feito com outro app do Spotify (outro Client ID) não vale mais.
+    if (t && t.cid !== CONFIG.CLIENT_ID) { localStorage.removeItem(KEY); return null; }
+    return t;
   }
   function save(t) { localStorage.setItem(KEY, JSON.stringify(t)); }
 
@@ -60,6 +64,7 @@ var Auth = (function () {
 
   function keep(j, old) {
     var t = {
+      cid: CONFIG.CLIENT_ID,
       access: j.access_token,
       refresh: j.refresh_token || (old && old.refresh),
       exp: Date.now() + (j.expires_in || 3600) * 1000
