@@ -1017,6 +1017,7 @@
     moOut = {};
     if (S.q) { S.q = ''; $('find').value = ''; $('findbar').hidden = true; }
     $('app').classList.add('stage');
+    $('bTrPlay').disabled = !ready;
     $('trMood').innerHTML = '<span class="dot" style="background:' + md.c + '"></span>' + md.name;
     for (var i = 0; i < 3; i++) fillSlot(i, null);
     if (fresh) history.pushState({ mood: 1 }, '');
@@ -1049,6 +1050,7 @@
       if (stage !== st) return;
       st.ids = Moods.pick(S.all, tagsOf, k, 3, {}).map(function (a) { return a.id; });
       Store.setMoment({ m: k, ids: st.ids });
+      $('bTrPlay').disabled = false;
       pullAll(st, st.ids.map(function (x, i) { return i; }));
     });
   }

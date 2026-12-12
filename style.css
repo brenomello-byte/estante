@@ -258,3 +258,4 @@ svg.i { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-widt
 .or-it.sel img { border-color: var(--acc); box-shadow: 0 0 0 2px var(--acc); }
 .or-it.lift { -webkit-transition: none; transition: none; z-index: 5; opacity: .92; will-change: transform; }
 .or-it.lift img { border-color: var(--acc2); }
+.btn:disabled { opacity: .35; }
