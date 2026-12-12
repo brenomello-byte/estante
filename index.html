@@ -30,6 +30,7 @@
   <header class="top">
     <div class="brand">Minha estante</div>
     <div class="chips" id="chips"></div>
+    <button class="hbtn" id="bMood"></button>
     <button class="hbtn" id="bDisc"></button>
     <button class="ibtn" id="bFind" aria-label="Buscar na estante"></button>
     <button class="ibtn" id="bAdd" aria-label="Adicionar álbum"></button>
@@ -42,6 +43,8 @@
   <section class="crate-wrap"><div class="crate" id="crate"></div><div class="empty" id="empty" hidden></div></section>
   <div class="ledge"></div>
   <div class="focus-info">
+    <div class="fi-l" id="fiMood" hidden><button class="fbtn hot" id="bMoPlay"></button><button class="fbtn" id="bMoSwap"></button></div>
+    <div class="fi-r"><button class="fbtn" id="bOrder"></button></div>
     <div class="f-title" id="fTitle"></div>
     <div class="f-meta mono" id="fMeta"></div>
   </div>
@@ -87,6 +90,18 @@
   </div>
 </div>
 
+<div id="organize" class="screen dc organize" hidden>
+  <div class="dc-head">
+    <button class="back" id="bOrBack">Cancelar</button>
+    <div class="dc-title" id="orTitle"></div>
+    <button class="btn or-b" id="bOrNew">Mais recentes</button>
+    <button class="btn or-b" id="bOrArt">Por artista</button>
+    <button class="btn primary or-b" id="bOrOk">Pronto</button>
+  </div>
+  <div class="or-bar"><span id="orHint"></span><span id="orSel" hidden><button class="fbtn" id="bOrFirst">Pôr no começo</button><button class="fbtn" id="bOrLast">Pôr no fim</button></span></div>
+  <div class="or-body" id="orBody"><div class="or-grid" id="orGrid"></div></div>
+</div>
+
 <div id="sheet" class="sheet-bg" hidden><div class="sheet" id="sheetBox"></div></div>
 <div id="toast" class="toast" hidden></div>
 
@@ -95,6 +110,7 @@
 <script src="js/auth.js"></script>
 <script src="js/api.js"></script>
 <script src="js/similar.js"></script>
+<script src="js/moods.js"></script>
 <script src="js/demo.js"></script>
 <script src="js/store.js"></script>
 <script src="js/crategl.js"></script>

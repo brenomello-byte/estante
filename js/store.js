@@ -32,9 +32,25 @@ var Store = (function () {
       get('library', []).concat(get('extras', [])).forEach(function (a) {
         if (!seen[a.id]) { seen[a.id] = 1; out.push(a); }
       });
-      out.sort(function (a, b) { return (b.addedAt || 0) - (a.addedAt || 0); });
+      // ordem escolhida à mão; CDs novos (ainda sem lugar) entram na frente
+      var at = {};
+      get('order', []).forEach(function (id, i) { at[id] = i + 1; });
+      out.sort(function (a, b) {
+        var x = at[a.id] || 0, y = at[b.id] || 0;
+        return x || y ? x - y : (b.addedAt || 0) - (a.addedAt || 0);
+      });
       return out;
     },
+
+    setOrder: function (ids) { set('order', ids); },
+    setShelfOrder: function (id, ids) {
+      var s = get('shelves', []);
+      s.forEach(function (x) { if (x.id === id) x.ids = ids; });
+      set('shelves', s);
+    },
+    // prateleira do momento: { m: mood, ids: [3 CDs] }
+    moment: function () { return get('moment', null); },
+    setMoment: function (m) { set('moment', m); },
 
     shelves: function () { return get('shelves', []); },
     addShelf: function (name) {
@@ -67,12 +83,14 @@ var Store = (function () {
     setDevice: function (d) { set('device', d); },
 
     backup: function () {
-      return { app: 'estante', v: 1, date: new Date().toISOString(), shelves: get('shelves', []), extras: get('extras', []), device: get('device', null) };
+      return { app: 'estante', v: 1, date: new Date().toISOString(), shelves: get('shelves', []), extras: get('extras', []), order: get('order', []), moment: get('moment', null), device: get('device', null) };
     },
     restore: function (o) {
       if (!o || o.app !== 'estante') throw new Error('Esse arquivo não é uma cópia da estante.');
       set('shelves', o.shelves || []);
       set('extras', o.extras || []);
+      set('order', o.order || []);
+      set('moment', o.moment || null);
       if (o.device) set('device', o.device);
     }
   };

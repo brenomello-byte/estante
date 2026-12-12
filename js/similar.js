@@ -203,5 +203,35 @@ var Similar = (function () {
     });
   }
 
-  return { artists: artists, album: album, clean: clean };
+  // gêneros e climas de um álbum, para os moods: {tag: peso}
+  function tagsCached(id) {
+    try {
+      var c = JSON.parse(localStorage.getItem(KEY + 'tags.' + id));
+      if (c && Date.now() - c.t < (Object.keys(c.v).length ? 90 : 5) * 86400000) return c.v;
+    } catch (e) { /* ignora */ }
+    return null;
+  }
+  function tags(id, artist, tracks) {
+    var names = tracks.map(clean).filter(Boolean).slice(0, 12);
+    return postJson(LABS + '/acr-lookup/json', names.map(function (t) { return { artist_credit_name: artist, recording_name: t }; })).then(function (l) {
+      var ids = (l || []).map(function (x) { return x.recording_mbid; }).filter(Boolean), v = {};
+      function add(list, w) {
+        list = (list || []).filter(function (x) { return x.count > 0; });
+        var max = list.reduce(function (a, x) { return Math.max(a, x.count); }, 0);
+        list.forEach(function (x) { var n = String(x.tag || x.name).toLowerCase(); v[n] = (v[n] || 0) + w * x.count / max * (BROAD[n] || 1); });
+      }
+      if (!ids.length) return findArtist(artist).then(function (who) { if (who) add(who.tags, 1); return v; });
+      return meta(ids, 'tag').then(function (m) {
+        for (var k in m) { var t = m[k].tag || {}; add(t.recording, 1); add(t.release_group, 1.5); add(t.artist, 0.6); }
+        return v;
+      });
+    }).then(function (v) {
+      var out = {};
+      Object.keys(v).sort(function (a, b) { return v[b] - v[a]; }).slice(0, 25).forEach(function (k) { out[k] = +v[k].toFixed(2); });
+      try { localStorage.setItem(KEY + 'tags.' + id, JSON.stringify({ t: Date.now(), v: out })); } catch (e) { /* ignora */ }
+      return out;
+    });
+  }
+
+  return { artists: artists, album: album, clean: clean, tags: tags, tagsCached: tagsCached };
 })();

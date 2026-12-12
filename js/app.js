@@ -63,6 +63,10 @@
     $('bAlRemove').innerHTML = ICON('trash') + 'Tirar da estante';
     $('bAlAdd').innerHTML = ICON('plus') + 'Pôr na estante';
     $('bAlSimilar').innerHTML = ICON('spark') + 'Parecidos';
+    $('bMood').innerHTML = ICON('sun') + 'Mood';
+    $('bMoPlay').innerHTML = ICON('play') + 'Tocar tudo';
+    $('bMoSwap').innerHTML = ICON('swap') + 'Trocar CDs';
+    $('bOrder').innerHTML = ICON('order') + 'Organizar';
     $('bDisc').innerHTML = ICON('compass') + 'Descobrir';
     $('dcBackIcon').innerHTML = ICON('back');
     $('bVol').innerHTML = ICON('vol');
@@ -83,6 +87,8 @@
     $('app').hidden = true;
     $('album').hidden = true;
     $('discover').hidden = true;
+    $('organize').hidden = true;
+    org = null;
     $('login').hidden = false;
     if (msg) $('loginMsg').textContent = msg;
     $('bLogin').hidden = !!noButton;
@@ -112,6 +118,9 @@
       S.libErr = '';
       Store.setLibrary(lib);
       reloadAll();
+      S.tags = {};
+      clearTimeout(warmTags.t);
+      warmTags.t = setTimeout(warmTags, 12000);
       if (verbose) toast(lib.length + ' álbuns na sua biblioteca do Spotify');
     }, function (e) {
       if (e && e.message === 'nologin') { showLogin('Sua sessão do Spotify terminou. Entre de novo.'); return; }
@@ -129,14 +138,22 @@
   }
 
   // ---------- filtros ----------
+  // os CDs da estante com esses ids, nessa ordem
+  function byIds(ids) {
+    var by = {};
+    S.all.forEach(function (a) { by[a.id] = a; });
+    return ids.map(function (id) { return by[id]; }).filter(Boolean);
+  }
   function applyFilter(keepId) {
     var f = S.filter, list = S.all;
     if (f.t === 'shelf') {
       var sh = Store.shelves().filter(function (x) { return x.id === f.id; })[0];
       if (!sh) { S.filter = { t: 'all' }; return applyFilter(keepId); }
-      var order = {};
-      sh.ids.forEach(function (id, i) { order[id] = i + 1; });
-      list = list.filter(function (a) { return order[a.id]; });
+      list = byIds(sh.ids);
+    } else if (f.t === 'mood') {
+      var mo = Store.moment();
+      list = mo ? byIds(mo.ids) : [];
+      if (!list.length) { S.filter = { t: 'all' }; return applyFilter(keepId); }
     } else if (f.t === 'artist') {
       list = list.filter(function (a) { return a.artist === f.name; });
     }
@@ -162,14 +179,19 @@
       return '<button class="chip' + (on ? ' on' : '') + '" data-k="' + esc(k) + '">' + esc(label) + '</button>';
     }
     var h = chip('all', 'Tudo', f.t === 'all');
+    var mo = Store.moment(), md = mo && Moods.get(mo.m);
+    if (md) h += chip('mood', md.name, f.t === 'mood').replace('>', '><span class="dot" style="background:' + md.c + '"></span>');
     h += chip('artist', f.t === 'artist' ? f.name : 'Por artista', f.t === 'artist');
     Store.shelves().forEach(function (s) { h += chip('shelf:' + s.id, s.name, f.t === 'shelf' && f.id === s.id); });
     h += '<button class="chip add" data-k="new">' + ICON('plus') + 'Prateleira</button>';
     $('chips').innerHTML = h;
+    $('fiMood').hidden = f.t !== 'mood';
+    $('bOrder').style.visibility = S.view.length > 1 ? '' : 'hidden';
   }
 
   function onChip(k) {
     if (k === 'all') { S.filter = { t: 'all' }; applyFilter(); }
+    else if (k === 'mood') showMoment();
     else if (k === 'artist') openArtists();
     else if (k === 'new') {
       promptText('Nova prateleira', 'Nome (ex.: Rock, Para estudar)', '', function (name) {
@@ -809,9 +831,282 @@
       function (e) { if (g === dc.gen) fillSec('dcq', [], errMsg(e)); });
   }
 
+  // ---------- mood do dia ----------
+  function tagsOf(id) { return (S.tags && S.tags[id]) || null; }
+  function loadTags(a) {
+    S.tags = S.tags || {};
+    if (S.tags[a.id]) return Promise.resolve();
+    var c = DEMO ? null : Similar.tagsCached(a.id);
+    if (c) { S.tags[a.id] = c; return Promise.resolve(); }
+    var p = DEMO ? api.tags(a.id) : (S.tracks[a.id] ? Promise.resolve(S.tracks[a.id]) : api.album(a.id)).then(function (l) {
+      return Similar.tags(a.id, mainArtist(a), l.map(function (t) { return t.name; }));
+    });
+    return p.then(function (v) { S.tags[a.id] = v; });
+  }
+  // aos poucos, com o tablet parado, já descobre o clima dos CDs novos
+  function warmTags() {
+    var l = S.all.slice();
+    (function next() {
+      if (!S.started) return;
+      if (S.moving || drag || document.hidden) { setTimeout(next, 4000); return; }
+      while (l.length && tagsOf(l[0].id)) l.shift();
+      var a = l.shift();
+      if (a) loadTags(a).catch(noop).then(function () { setTimeout(next, 1500); });
+    })();
+  }
+  // garante o clima de todos (ou o que der em 25 segundos)
+  function allTags(onStep) {
+    var l = S.all.filter(function (a) { return !tagsOf(a.id); }), n = l.length, i = 0, done = 0;
+    function worker() {
+      if (i >= n) return Promise.resolve();
+      var a = l[i++];
+      // sem resposta: segue sem ele e tenta de novo na próxima atualização da biblioteca
+      return loadTags(a).catch(function () { S.tags[a.id] = {}; }).then(function () { done++; onStep(done, n); return worker(); });
+    }
+    return Promise.race([Promise.all([worker(), worker(), worker()]), new Promise(function (r) { setTimeout(r, 25000); })]);
+  }
+
+  var moOut = {}; // CDs já recusados neste mood, para não voltarem logo
+  function showMoment() {
+    S.filter = { t: 'mood' };
+    var mo = Store.moment();
+    applyFilter(mo && mo.ids[1]); // começa com o do meio na frente
+  }
+  function openMoods() {
+    if (!S.all.length) { toast('Adicione CDs à estante primeiro.'); return; }
+    var mo = Store.moment();
+    var w = el('<div class="mo-grid">' + Moods.list.map(function (m) {
+      return '<button class="mo' + (mo && mo.m === m.k ? ' on' : '') + '" data-m="' + m.k + '" style="background:' + m.c + '">' + ICON(m.icon) + '<b>' + m.name + '</b><i>' + m.sub + '</i></button>';
+    }).join('') + '</div>');
+    w.onclick = function (e) {
+      var b = e.target.closest('.mo');
+      if (b) { moOut = {}; chooseMood(b.getAttribute('data-m')); }
+    };
+    openSheet('Qual é o seu mood hoje?', w, true);
+  }
+  function chooseMood(k) {
+    var md = Moods.get(k), w = el('<div class="msg">Escolhendo na sua estante…</div>');
+    openSheet(md.name, w, true);
+    allTags(function (d, n) { if (n > 3) w.firstChild.textContent = 'Sentindo o clima dos seus CDs… ' + d + ' de ' + n; }).then(function () {
+      if (!document.body.contains(w)) return; // fechou antes de terminar
+      var l = Moods.pick(S.all, tagsOf, k, 3, {});
+      Store.setMoment({ m: k, ids: l.map(function (a) { return a.id; }) });
+      openMoment();
+    });
+  }
+  function openMoment() {
+    var mo = Store.moment(), md = mo && Moods.get(mo.m);
+    if (!md) { openMoods(); return; }
+    mo.ids = byIds(mo.ids).map(function (a) { return a.id; });
+    var w = el('');
+    function render(fresh) { // fresh: posição do CD que acabou de entrar (-1 = todos)
+      w.innerHTML = '<div class="mo-hint">Não é esse? Toque no CD para trocar por outra sugestão.</div><div class="mo-cds">' + byIds(mo.ids).map(function (a, i) {
+        return '<button class="mo-cd' + (fresh === -1 || fresh === i ? ' in' : '') + '" data-i="' + i + '"><span class="dc-cv"><img src="' + esc(a.img) + '" alt=""><span class="sw">' + ICON('swap') + '</span></span>' +
+          '<span class="t">' + esc(a.name) + '</span><span class="a">' + esc([a.artist, a.year].filter(Boolean).join(' · ')) + '</span></button>';
+      }).join('') + '</div><div class="mo-act"><button class="btn primary" data-a="play">' + ICON('play') + 'Tocar</button><button class="btn" data-a="all">' + ICON('refresh') + 'Trocar todos</button><button class="btn" data-a="mood">Outro mood</button></div>';
+    }
+    // troca os CDs das posições "at" por outros que combinem
+    function swap(at) {
+      if (S.all.length <= mo.ids.length) { toast('Sua estante só tem esses CDs.'); return; }
+      var keep = byIds(mo.ids).filter(function (a, i) { return at.indexOf(i) < 0; });
+      at.forEach(function (i) { moOut[mo.ids[i]] = 1; });
+      function choose(from) {
+        var skip = {}, id;
+        mo.ids.forEach(function (x) { skip[x] = 1; });
+        for (id in moOut) skip[id] = 1;
+        return Moods.pick(from, tagsOf, mo.m, at.length, skip, keep);
+      }
+      // primeiro os que combinam e ainda não apareceram; depois, recomeça por eles; só então o resto
+      var fit = Moods.good(S.all, tagsOf, mo.m), n = at.length, got = choose(fit);
+      if (got.length < n && fit.length >= n + 3) { moOut = {}; got = choose(fit); }
+      if (got.length < n) got = choose(S.all);
+      if (got.length < n) { moOut = {}; got = choose(S.all); }
+      at.forEach(function (i, j) { if (got[j]) mo.ids[i] = got[j].id; });
+      Store.setMoment(mo);
+      render(at.length > 1 ? -1 : at[0]);
+    }
+    w.onclick = function (e) {
+      var b = e.target.closest('button');
+      if (!b) return;
+      var k = b.getAttribute('data-a');
+      if (!k) swap([+b.getAttribute('data-i')]);
+      else if (k === 'all') swap(mo.ids.map(function (x, i) { return i; }));
+      else if (k === 'mood') openMoods();
+      else { closeSheet(); playMoment(); }
+    };
+    render(-1);
+    openSheet(md.name, w, true);
+    S.afterSheet = showMoment; // ao fechar, a prateleira do momento fica na frente
+    S.all.forEach(function (a) { if (!DEMO && !tagsOf(a.id) && Similar.tagsCached(a.id)) loadTags(a); });
+  }
+  function playMoment() {
+    var mo = Store.moment(), l = mo ? byIds(mo.ids) : [], id = devId();
+    if (!l.length) return;
+    if (!id) { openDevices(playMoment, 'Escolha onde o som vai sair.'); return; }
+    toast('Colocando ' + (l.length > 1 ? 'os ' + l.length + ' CDs' : 'o CD') + ' para tocar…', 2500);
+    Promise.all(l.map(function (a) {
+      return S.tracks[a.id] || api.album(a.id).then(function (t) { S.tracks[a.id] = t; return t; });
+    })).then(function (t) {
+      var uris = [];
+      t.forEach(function (x) { x.forEach(function (y) { uris.push(y.uri); }); });
+      cmd(api.playTracks(id, uris), playMoment);
+    }, function (e) { handleErr(e, playMoment); });
+  }
+
+  // ---------- organizar a ordem dos CDs ----------
+  // Cada CD tem um lugar na grade, calculado pela posição; arrastar só muda os números,
+  // e os outros deslizam para abrir espaço.
+  var org = null, ORHINT = 'Segure um CD e arraste para o lugar que quiser.';
+  function openOrganize() {
+    var f = S.filter, l = S.view.slice();
+    if (l.length < 2) return;
+    var md = f.t === 'mood' && Moods.get(Store.moment().m), sh = f.t === 'shelf' && Store.shelves().filter(function (x) { return x.id === f.id; })[0];
+    $('orTitle').textContent = 'Organizar' + (md ? ': ' + md.name : sh ? ': ' + sh.name : f.t === 'artist' ? ': ' + f.name : ' a estante');
+    $('orHint').textContent = ORHINT;
+    $('orSel').hidden = true;
+    var g = $('orGrid');
+    g.innerHTML = '';
+    org = { list: l.map(function (a) {
+      var e = el('<img alt="" loading="lazy" draggable="false"><div class="t">' + esc(a.name) + '</div><div class="a">' + esc(a.artist) + '</div>');
+      e.className = 'or-it';
+      e.firstChild.src = a.img || '';
+      g.appendChild(e);
+      return { a: a, e: e };
+    }), sel: null, d: null };
+    $('organize').hidden = false;
+    $('orBody').scrollTop = 0;
+    layoutOrg();
+    history.pushState({ org: 1 }, '');
+  }
+  function closeOrganize(save, fromPop) {
+    if (!org) return;
+    var ids = org.list.map(function (x) { return x.a.id; }), f = S.filter, cur = S.view[S.focus];
+    if (org.d) { cancelAnimationFrame(org.d.raf); clearTimeout(org.d.hold); }
+    org = null;
+    $('organize').hidden = true;
+    $('orGrid').innerHTML = '';
+    if (save) {
+      var inView = {}, i = 0;
+      ids.forEach(function (id) { inView[id] = 1; });
+      // quem não está na tela (busca, artista) fica onde estava
+      var merge = function (full) { return full.map(function (id) { return inView[id] ? ids[i++] : id; }); };
+      if (f.t === 'mood') { var mo = Store.moment(); mo.ids = merge(mo.ids); Store.setMoment(mo); }
+      else if (f.t === 'shelf') Store.setShelfOrder(f.id, merge(Store.shelves().filter(function (x) { return x.id === f.id; })[0].ids));
+      else { Store.setOrder(merge(S.all.map(function (a) { return a.id; }))); S.all = Store.all(); }
+      applyFilter(cur && cur.id);
+      toast('Ordem salva', 1800);
+    }
+    if (!fromPop && history.state && history.state.org) { S.ignorePop = true; history.back(); }
+  }
+  function layoutOrg() {
+    if (!org) return;
+    var w = $('orGrid').clientWidth, n = Math.max(3, Math.floor(w / 150));
+    org.n = n;
+    org.w = Math.floor(w / n);
+    org.h = org.w + 48;
+    $('orGrid').style.height = Math.ceil(org.list.length / n) * org.h + 'px';
+    org.list.forEach(function (x) { x.e.style.width = org.w + 'px'; });
+    placeOrg();
+  }
+  function placeOrg() {
+    org.list.forEach(function (x, i) {
+      if (org.d && org.d.on && org.d.it === x) return;
+      var t = 'translate(' + (i % org.n) * org.w + 'px,' + Math.floor(i / org.n) * org.h + 'px)';
+      if (x.t !== t) { x.t = t; x.e.style.transform = t; }
+    });
+  }
+  function selOrg(x) {
+    if (org.sel) org.sel.e.classList.remove('sel');
+    org.sel = x;
+    if (x) x.e.classList.add('sel');
+    $('orSel').hidden = !x;
+    $('orHint').textContent = x ? x.a.name : ORHINT;
+  }
+  function moveOrg(x, to) {
+    var i = org.list.indexOf(x);
+    if (i === to) return;
+    org.list.splice(i, 1);
+    org.list.splice(to, 0, x);
+    placeOrg();
+  }
+  function sortOrg(fn) {
+    selOrg(null);
+    org.list.sort(fn);
+    placeOrg();
+  }
+  function bindOrganize() {
+    var body = $('orBody'), grid = $('orGrid');
+    function lift() {
+      var d = org && org.d;
+      if (!d || d.on) return;
+      selOrg(null);
+      d.on = true;
+      var i = org.list.indexOf(d.it), r = grid.getBoundingClientRect();
+      d.gx = d.x - r.left - (i % org.n) * org.w;
+      d.gy = d.y - r.top - Math.floor(i / org.n) * org.h;
+      d.it.e.classList.add('lift');
+      loop();
+    }
+    function loop() {
+      var d = org && org.d;
+      if (!d || !d.on) return;
+      // perto da borda, a lista rola sozinha
+      var b = body.getBoundingClientRect(), up = b.top + 60 - d.y, dn = d.y - (b.bottom - 60);
+      if (up > 0) body.scrollTop -= Math.min(16, up / 4); else if (dn > 0) body.scrollTop += Math.min(16, dn / 4);
+      step(d);
+      d.raf = requestAnimationFrame(loop);
+    }
+    function step(d) {
+      var r = grid.getBoundingClientRect(), x = d.x - r.left - d.gx, y = d.y - r.top - d.gy;
+      d.it.e.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) scale(1.07)';
+      var c = Math.max(0, Math.min(org.n - 1, Math.round(x / org.w))), l = Math.max(0, Math.round(y / org.h));
+      moveOrg(d.it, Math.min(org.list.length - 1, l * org.n + c));
+    }
+    function drop(tap) {
+      var d = org && org.d;
+      if (!d) return;
+      clearTimeout(d.hold);
+      cancelAnimationFrame(d.raf);
+      if (d.on) step(d); // usa a posição exata de onde o dedo soltou
+      org.d = null;
+      if (d.on) { d.it.e.classList.remove('lift'); d.it.t = ''; placeOrg(); }
+      else if (tap) selOrg(org.sel === d.it ? null : d.it);
+    }
+    body.addEventListener('pointerdown', function (e) {
+      if (!org || org.d) return;
+      var t = e.target.closest('.or-it'), it = t && org.list.filter(function (x) { return x.e === t; })[0];
+      if (!it) return;
+      org.d = { it: it, id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, on: false, mouse: e.pointerType === 'mouse' };
+      if (!org.d.mouse) org.d.hold = setTimeout(lift, 220);
+      else try { body.setPointerCapture(e.pointerId); } catch (_) {}
+    });
+    body.addEventListener('pointermove', function (e) {
+      var d = org && org.d;
+      if (!d || d.id !== e.pointerId) return;
+      if (!d.on && Math.abs(e.clientX - d.x0) + Math.abs(e.clientY - d.y0) > 12) {
+        if (d.mouse) lift(); else { drop(false); return; } // moveu antes de segurar: é rolagem
+      }
+      d.x = e.clientX;
+      d.y = e.clientY;
+    });
+    body.addEventListener('pointerup', function (e) { if (org && org.d && org.d.id === e.pointerId) drop(true); });
+    body.addEventListener('pointercancel', function (e) { if (org && org.d && org.d.id === e.pointerId) drop(false); });
+    // enquanto um CD está na mão, a tela não rola junto
+    body.addEventListener('touchmove', function (e) { if (org && org.d && org.d.on && e.cancelable) e.preventDefault(); }, { passive: false });
+    body.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    $('bOrder').onclick = openOrganize;
+    $('bOrOk').onclick = function () { closeOrganize(true); };
+    $('bOrBack').onclick = function () { closeOrganize(false); };
+    $('bOrFirst').onclick = function () { if (org.sel) { moveOrg(org.sel, 0); body.scrollTop = 0; } };
+    $('bOrLast').onclick = function () { if (org.sel) { moveOrg(org.sel, org.list.length - 1); body.scrollTop = body.scrollHeight; } };
+    $('bOrNew').onclick = function () { sortOrg(function (x, y) { return (y.a.addedAt || 0) - (x.a.addedAt || 0); }); };
+    $('bOrArt').onclick = function () { sortOrg(function (x, y) { return x.a.artist.localeCompare(y.a.artist, 'pt') || (+x.a.year || 0) - (+y.a.year || 0); }); };
+  }
+
   // ---------- janelas ----------
-  function openSheet(title, body) {
+  function openSheet(title, body, wide) {
     var box = $('sheetBox');
+    box.classList.toggle('wide', !!wide);
     box.innerHTML = '<div class="sh-head"><div class="sh-title">' + esc(title) + '</div><button class="ibtn" data-close="1" aria-label="Fechar">' + ICON('x') + '</button></div>';
     var b = document.createElement('div');
     b.className = 'sh-body';
@@ -970,6 +1265,7 @@
     var items = [
       ['device', 'tv', 'Escolher aparelho de som'],
       ['refresh', 'refresh', 'Atualizar biblioteca do Spotify'],
+      ['order', 'order', 'Organizar a ordem dos CDs'],
       ['shelves', 'shelf', 'Organizar prateleiras'],
       ['full', 'expand', 'Tela cheia'],
       ['backup', 'download', 'Salvar cópia das prateleiras'],
@@ -995,6 +1291,7 @@
       var k = b.getAttribute('data-k');
       if (k === 'device') { closeSheet(); openDevices(null); }
       else if (k === 'refresh') { closeSheet(); refreshLibrary(true); }
+      else if (k === 'order') { closeSheet(); openOrganize(); }
       else if (k === 'shelves') { closeSheet(); openManageShelves(); }
       else if (k === 'full') { closeSheet(); goFull(); }
       else if (k === 'backup') { downloadBackup(); }
@@ -1079,9 +1376,14 @@
     window.addEventListener('popstate', function () {
       if (S.ignorePop) { S.ignorePop = false; return; }
       if (!$('sheet').hidden) closeSheet();
-      if (S.album) closeAlbum(true);
+      if (org) closeOrganize(true, true); // o botão voltar também salva
+      else if (S.album) closeAlbum(true);
       else if (dc.open) closeDiscover(true);
     });
+    $('bMood').onclick = openMoods;
+    $('bMoPlay').onclick = playMoment;
+    $('bMoSwap').onclick = openMoment;
+    bindOrganize();
     $('bDisc').onclick = function () { discoverHome(); };
     $('bDcBack').onclick = function () { closeDiscover(); };
     $('bDcFind').onclick = discoverSearch;
@@ -1112,11 +1414,12 @@
       if (v === null) { setVol(50); return; }
       if (v > 0) { vol.prev = v; setVol(0); } else setVol(vol.prev || 40);
     };
-    window.addEventListener('resize', function () { clearTimeout(layout.t); layout.t = setTimeout(layout, 120); });
+    window.addEventListener('resize', function () { clearTimeout(layout.t); layout.t = setTimeout(function () { layout(); layoutOrg(); }, 120); });
     document.addEventListener('visibilitychange', function () { if (!document.hidden) pollPlayer(); });
     document.addEventListener('keydown', function (e) {
       if (e.target.tagName === 'INPUT') return;
       if (!$('sheet').hidden) { if (e.keyCode === 27) closeSheet(); return; }
+      if (org) { if (e.keyCode === 27) closeOrganize(false); return; }
       if (S.album) { if (e.keyCode === 27 || e.keyCode === 8) closeAlbum(); return; }
       if (dc.open) { if (e.keyCode === 27) closeDiscover(); return; }
       if (e.keyCode === 37) setFocus(dest - 1);

@@ -89,6 +89,12 @@ var Demo = (function () {
         st = { device: d, album: a, pos: pos || 0, base: 0, startedAt: Date.now(), playing: true };
         return later(null);
       },
+      playTracks: function (devId, uris) { return this.play(devId, uris[0].replace(/:\d+$/, ''), 0); },
+      tags: function (id) {
+        var T = ['disco', 'bossa nova', 'soul', 'ambient', 'hard rock', 'grunge', 'city pop', 'gospel', 'vocal jazz', 'folk'], o = {};
+        o[T[+id.replace(/\D/g, '') % T.length]] = 1;
+        return later(o);
+      },
       resume: function () { if (st && !st.playing) { st.playing = true; st.startedAt = Date.now(); } return later(null); },
       pause: function () { if (st && st.playing) { st.base += Date.now() - st.startedAt; st.playing = false; } return later(null); },
       next: function () { if (st && st.pos < st.album.n - 1) { st.pos++; st.base = 0; st.startedAt = Date.now(); } return later(null); },
