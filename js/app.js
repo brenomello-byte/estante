@@ -5,7 +5,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var DEMO = /[?&]demo\b/.test(location.search);
   var api = DEMO ? Demo.api : Api;
-  var S = { all: [], view: [], focus: 0, filter: { t: 'all' }, q: '', player: null, playerAt: 0, album: null, tracks: {}, afterSheet: null };
+  var S = { all: [], view: [], focus: 0, filter: { t: 'all' }, q: '', player: null, playerAt: 0, album: null, tracks: {}, tags: {}, afterSheet: null };
   var crate = $('crate');
   var CW = 200, CH = 180, STEP = 60, RANGE = 6;
   var live = {}, pool = [];
@@ -64,7 +64,9 @@
     $('bAlAdd').innerHTML = ICON('plus') + 'Pôr na estante';
     $('bAlSimilar').innerHTML = ICON('spark') + 'Parecidos';
     $('bMood').innerHTML = ICON('sun') + 'Mood';
-    $('bMoPlay').innerHTML = ICON('play') + 'Tocar tudo';
+    $('bMoPlay').innerHTML = ICON('play') + 'Tocar misturado';
+    $('bTrPlay').innerHTML = ICON('play') + 'Tocar';
+    $('bTrAll').innerHTML = ICON('refresh') + 'Trocar todos';
     $('bMoSwap').innerHTML = ICON('swap') + 'Trocar CDs';
     $('bOrder').innerHTML = ICON('order') + 'Organizar';
     $('bDisc').innerHTML = ICON('compass') + 'Descobrir';
@@ -89,6 +91,8 @@
     $('discover').hidden = true;
     $('organize').hidden = true;
     org = null;
+    stage = null;
+    $('app').classList.remove('stage');
     $('login').hidden = false;
     if (msg) $('loginMsg').textContent = msg;
     $('bLogin').hidden = !!noButton;
@@ -119,8 +123,7 @@
       Store.setLibrary(lib);
       reloadAll();
       S.tags = {};
-      clearTimeout(warmTags.t);
-      warmTags.t = setTimeout(warmTags, 12000);
+      setTimeout(allTags, 800);
       if (verbose) toast(lib.length + ' álbuns na sua biblioteca do Spotify');
     }, function (e) {
       if (e && e.message === 'nologin') { showLogin('Sua sessão do Spotify terminou. Entre de novo.'); return; }
@@ -145,6 +148,7 @@
     return ids.map(function (id) { return by[id]; }).filter(Boolean);
   }
   function applyFilter(keepId) {
+    if (stage) return;
     var f = S.filter, list = S.all;
     if (f.t === 'shelf') {
       var sh = Store.shelves().filter(function (x) { return x.id === f.id; })[0];
@@ -267,7 +271,8 @@
   function visible() {
     var n = S.view.length, c = Math.round(pos), l = [];
     for (var i = Math.max(0, c - RANGE); i <= Math.min(n - 1, c + RANGE); i++) {
-      var t = target(i - pos);
+      if (gap && i === gap.i) continue;
+      var t = target(i - pos - (gap && i > gap.i ? gap.k * gap.k * (3 - 2 * gap.k) : 0));
       t.i = i;
       t.a0 = t.a;
       t.a = S.view[i];
@@ -295,8 +300,8 @@
   }
   function draw() {
     var n = S.view.length, empty = $('empty');
-    if (empty.hidden !== n > 0) empty.hidden = n > 0;
-    if (!n) {
+    if (empty.hidden !== (n > 0 || !!stage)) empty.hidden = n > 0 || !!stage;
+    if (!n && !stage) {
       empty.textContent = S.q ? 'Nenhum CD encontrado para "' + S.q + '".'
         : S.filter.t === 'shelf' ? 'Esta prateleira está vazia. Abra um CD e toque em "Prateleiras" para guardá-lo aqui.'
         : S.libErr && !S.all.length ? S.libErr
@@ -344,11 +349,17 @@
     var dt = lastT ? ts - lastT : 16;
     if (lastT) measure(dt);
     lastT = ts;
-    dt = Math.min(64, Math.max(1, dt)) / 1000;
+    dt = Math.min(auto || gap ? 120 : 64, Math.max(1, dt)) / 1000;
+    if (gap || auto) {
+      if (gap) gapStep(dt); else autoStep(dt);
+      draw();
+      if (!raf) raf = requestAnimationFrame(frame);
+      return;
+    }
     if (drag && drag.moved) {
       // segue o dedo; o pequeno filtro tira o tremor do toque
-      var gap = drag.want - pos, still = Math.abs(gap) < 0.0005;
-      pos += gap * (1 - Math.exp(-dt * 60));
+      var lag = drag.want - pos, still = Math.abs(lag) < 0.0005;
+      pos += lag * (1 - Math.exp(-dt * 60));
       draw();
       if (still) { lastT = 0; return; }
       raf = requestAnimationFrame(frame);
@@ -371,7 +382,7 @@
   function kick() { if (!raf) raf = requestAnimationFrame(frame); }
 
   function setFocus(i) {
-    if (!S.view.length) return;
+    if (!S.view.length || auto || gap) return;
     dest = clampPos(Math.round(i));
     soft = false;
     setMoving(true);
@@ -387,7 +398,7 @@
   // arrastar / tocar na caixa
   var drag = null;
   crate.addEventListener('pointerdown', function (e) {
-    if (!S.view.length || drag) return;
+    if (!S.view.length || drag || auto || gap || (stage && stage.busy)) return;
     // tocar com a caixa em movimento "segura" os CDs, como a mão
     drag = { id: e.pointerId, x: e.clientX, p: pos, want: pos, moved: false, caught: Math.abs(vel) > 0.8, hist: [[e.clientX, e.timeStamp]] };
     vel = 0;
@@ -424,7 +435,7 @@
           if (c) hit = { i: +c.getAttribute('data-i') };
         }
       }
-      if (hit && hit.i === S.focus && Math.abs(pos - hit.i) < 0.3) { setFocus(hit.i); openAlbum(S.view[hit.i]); }
+      if (hit && !stage && hit.i === S.focus && Math.abs(pos - hit.i) < 0.3) { setFocus(hit.i); openAlbum(S.view[hit.i]); }
       else setFocus(hit ? hit.i : pos);
       return;
     }
@@ -832,38 +843,29 @@
   }
 
   // ---------- mood do dia ----------
-  function tagsOf(id) { return (S.tags && S.tags[id]) || null; }
+  function tagsOf(id) { return S.tags[id] || null; }
+  var tagP = {}; // pedidos em andamento
   function loadTags(a) {
-    S.tags = S.tags || {};
-    if (S.tags[a.id]) return Promise.resolve();
+    if (tagsOf(a.id)) return Promise.resolve();
+    if (tagP[a.id]) return tagP[a.id];
     var c = DEMO ? null : Similar.tagsCached(a.id);
     if (c) { S.tags[a.id] = c; return Promise.resolve(); }
     var p = DEMO ? api.tags(a.id) : (S.tracks[a.id] ? Promise.resolve(S.tracks[a.id]) : api.album(a.id)).then(function (l) {
       return Similar.tags(a.id, mainArtist(a), l.map(function (t) { return t.name; }));
     });
-    return p.then(function (v) { S.tags[a.id] = v; });
+    // sem resposta: segue sem ele e tenta de novo na próxima atualização da biblioteca
+    return (tagP[a.id] = p.then(function (v) { S.tags[a.id] = v; }, function () { S.tags[a.id] = {}; }).then(function () { delete tagP[a.id]; }));
   }
-  // aos poucos, com o tablet parado, já descobre o clima dos CDs novos
-  function warmTags() {
-    var l = S.all.slice();
-    (function next() {
-      if (!S.started) return;
-      if (S.moving || drag || document.hidden) { setTimeout(next, 4000); return; }
-      while (l.length && tagsOf(l[0].id)) l.shift();
-      var a = l.shift();
-      if (a) loadTags(a).catch(noop).then(function () { setTimeout(next, 1500); });
-    })();
-  }
-  // garante o clima de todos (ou o que der em 25 segundos)
-  function allTags(onStep) {
-    var l = S.all.filter(function (a) { return !tagsOf(a.id); }), n = l.length, i = 0, done = 0;
+  // descobre o clima de todos os CDs em segundo plano, para o mood abrir na hora.
+  // O resultado fica guardado no tablet; nas próximas vezes não precisa perguntar de novo.
+  function allTags() {
+    var l = S.all.filter(function (a) { return !tagsOf(a.id); }), i = 0;
     function worker() {
-      if (i >= n) return Promise.resolve();
-      var a = l[i++];
-      // sem resposta: segue sem ele e tenta de novo na próxima atualização da biblioteca
-      return loadTags(a).catch(function () { S.tags[a.id] = {}; }).then(function () { done++; onStep(done, n); return worker(); });
+      if (i >= l.length) return Promise.resolve();
+      var slow = i >= 40;
+      return loadTags(l[i++]).then(function () { return slow ? wait(1500) : null; }).then(worker);
     }
-    return Promise.race([Promise.all([worker(), worker(), worker()]), new Promise(function (r) { setTimeout(r, 25000); })]);
+    return Promise.all([worker(), worker(), worker(), worker()]);
   }
 
   var moOut = {}; // CDs já recusados neste mood, para não voltarem logo
@@ -874,82 +876,267 @@
   }
   function openMoods() {
     if (!S.all.length) { toast('Adicione CDs à estante primeiro.'); return; }
+    allTags(); // já vai adiantando enquanto a pessoa escolhe
+    if (GLR) S.all.slice(0, 30).forEach(function (a) { GLR.preload(a); });
     var mo = Store.moment();
     var w = el('<div class="mo-grid">' + Moods.list.map(function (m) {
       return '<button class="mo' + (mo && mo.m === m.k ? ' on' : '') + '" data-m="' + m.k + '" style="background:' + m.c + '">' + ICON(m.icon) + '<b>' + m.name + '</b><i>' + m.sub + '</i></button>';
     }).join('') + '</div>');
     w.onclick = function (e) {
       var b = e.target.closest('.mo');
-      if (b) { moOut = {}; chooseMood(b.getAttribute('data-m')); }
+      if (b) { closeSheet(); openStage(b.getAttribute('data-m')); }
     };
     openSheet('Qual é o seu mood hoje?', w, true);
   }
-  function chooseMood(k) {
-    var md = Moods.get(k), w = el('<div class="msg">Escolhendo na sua estante…</div>');
-    openSheet(md.name, w, true);
-    allTags(function (d, n) { if (n > 3) w.firstChild.textContent = 'Sentindo o clima dos seus CDs… ' + d + ' de ' + n; }).then(function () {
-      if (!document.body.contains(w)) return; // fechou antes de terminar
-      var l = Moods.pick(S.all, tagsOf, k, 3, {});
-      Store.setMoment({ m: k, ids: l.map(function (a) { return a.id; }) });
-      openMoment();
+
+  // ---------- a escolha, folheando ----------
+  // A caixa folheia sozinha, para num CD, e ele sai voando para a bandeja (3 lugares).
+  // stage: { m: mood, ids: [3 CDs], busy }
+  var stage = null, auto = null, gap = null;
+  function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+  // folheia sozinha até o CD "to"; se ele está perto, vai até longe e volta, como quem procura
+  function glide(to) {
+    var n = S.view.length, d = Math.abs(to - pos), legs = [];
+    if (d >= 7) legs.push({ a: pos, b: to, ms: 950 + Math.min(d, 22) * 15 });
+    else {
+      var l = Math.max(0, to - 12), r = Math.min(n - 1, to + 12), turn = to - l > r - to ? l : r;
+      if (Math.abs(turn - pos) > 0.5) legs.push({ a: pos, b: turn, ms: 220 + 30 * Math.min(22, Math.abs(turn - pos)) });
+      legs.push({ a: turn, b: to, ms: 480 + 42 * Math.abs(turn - to) });
+    }
+    return new Promise(function (ok) {
+      auto = { legs: legs, t: 0, to: to, ok: ok };
+      vel = 0;
+      setMoving(true);
+      kick();
     });
   }
-  function openMoment() {
-    var mo = Store.moment(), md = mo && Moods.get(mo.m);
-    if (!md) { openMoods(); return; }
-    mo.ids = byIds(mo.ids).map(function (a) { return a.id; });
-    var w = el('');
-    function render(fresh) { // fresh: posição do CD que acabou de entrar (-1 = todos)
-      w.innerHTML = '<div class="mo-hint">Não é esse? Toque no CD para trocar por outra sugestão.</div><div class="mo-cds">' + byIds(mo.ids).map(function (a, i) {
-        return '<button class="mo-cd' + (fresh === -1 || fresh === i ? ' in' : '') + '" data-i="' + i + '"><span class="dc-cv"><img src="' + esc(a.img) + '" alt=""><span class="sw">' + ICON('swap') + '</span></span>' +
-          '<span class="t">' + esc(a.name) + '</span><span class="a">' + esc([a.artist, a.year].filter(Boolean).join(' · ')) + '</span></button>';
-      }).join('') + '</div><div class="mo-act"><button class="btn primary" data-a="play">' + ICON('play') + 'Tocar</button><button class="btn" data-a="all">' + ICON('refresh') + 'Trocar todos</button><button class="btn" data-a="mood">Outro mood</button></div>';
+  function autoStep(dt) {
+    var g = auto.legs[0], last = auto.legs.length === 1, u;
+    auto.t += dt * 1000;
+    u = Math.min(1, auto.t / g.ms);
+    if (last) u = 1 - Math.pow(1 - u, 1.5); // chega macio no CD escolhido
+    u = u * u * (3 - 2 * u);
+    var d = Math.abs(g.b - g.a), s = g.b < g.a ? -1 : 1, v;
+    if (d > 22) { v = u * 22; pos = v < 11 ? g.a + s * v : g.b - s * (22 - v); } // estante grande: corta caminho no meio
+    else pos = g.a + s * d * u;
+    if (auto.t < g.ms) return;
+    auto.t = 0;
+    auto.legs.shift();
+    if (auto.legs.length) return;
+    var ok = auto.ok;
+    pos = dest = auto.to;
+    auto = null;
+    setMoving(false);
+    ok();
+  }
+  // o CD saiu da caixa: os da direita deslizam e fecham o espaço
+  function gapStep(dt) {
+    gap.k = Math.min(1, gap.k + dt / 0.28);
+    if (gap.k < 1) return;
+    var ok = gap.ok;
+    S.view.splice(gap.i, 1);
+    gap = null;
+    if (!GLR) resetCrate();
+    dest = clampPos(Math.round(pos));
+    ok();
+  }
+  function closeGap(i) { return new Promise(function (ok) { gap = { i: i, k: 0, ok: ok }; kick(); }); }
+
+  function coverImg(a) { var im = new Image(); if (!/^data:/.test(a.img)) im.crossOrigin = 'anonymous'; im.src = a.img || ''; im.alt = ''; return im; }
+  // voo da caixinha entre a caixa e um lugar da bandeja
+  function fly(a, slot, back) {
+    var c = crate.getBoundingClientRect(), s = slot.getBoundingClientRect(), f = document.createElement('div');
+    var k = CW / s.width, x = c.left + CX - CW / 2 - s.left, y = c.top + c.height - 4 - CH - s.top;
+    var big = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) scale(' + k.toFixed(3) + ')';
+    f.className = 'dc-cv fly';
+    f.style.left = s.left + 'px';
+    f.style.top = s.top + 'px';
+    f.appendChild(coverImg(a));
+    f.style.transform = back ? 'none' : big;
+    document.body.appendChild(f);
+    void f.offsetWidth;
+    f.style.transform = back ? 'translate(' + (x * 0.8).toFixed(1) + 'px,' + (y * 0.8).toFixed(1) + 'px) scale(' + (k * 0.8).toFixed(3) + ')' : 'none';
+    if (back) f.style.opacity = 0;
+    return wait(440).then(function () { return f; });
+  }
+  function slotEl(i) { return $('trSlots').children[i]; }
+  function fillSlot(i, a) {
+    var b = slotEl(i), cv = b.querySelector('.dc-cv');
+    b.className = 'tr-s' + (a ? ' full' : '');
+    cv.innerHTML = a ? '<span class="sw">' + ICON('swap') + '</span>' : '<span class="no">' + (i + 1) + '</span>';
+    if (a) cv.insertBefore(coverImg(a), cv.firstChild);
+    b.querySelector('.t').textContent = a ? a.name : '';
+    b.querySelector('.a').textContent = a ? a.artist : '';
+  }
+  function trayText(t) { $('trHint').textContent = t; }
+
+  // folheia até o CD, puxa e põe no lugar "i" da bandeja
+  function pull(st, i, a) {
+    var at = S.view.indexOf(a);
+    if (GLR) for (var j = Math.max(0, at - 5); j <= Math.min(S.view.length - 1, at + 5); j++) GLR.preload(S.view[j]);
+    coverImg(a); // deixa a capa pronta para o voo
+    return glide(at).then(function () { return wait(120); }).then(function () {
+      if (stage !== st) return null;
+      var landed = fly(a, slotEl(i).querySelector('.dc-cv')).then(function (f) {
+        if (stage === st) fillSlot(i, a);
+        setTimeout(function () { if (f.parentNode) f.parentNode.removeChild(f); }, 60);
+      });
+      st.landed = landed;
+      return closeGap(at);
+    });
+  }
+  function pullAll(st, slots) {
+    var p = Promise.resolve();
+    st.busy = true;
+    $('tray').classList.add('busy');
+    slots.forEach(function (i) {
+      p = p.then(function () { return stage === st ? pull(st, i, byIds([st.ids[i]])[0]) : null; });
+    });
+    return p.then(function () { return st.landed; }).then(function () {
+      if (stage !== st) return;
+      st.busy = false;
+      $('tray').classList.remove('busy');
+      trayText('Não é esse? Toque no CD para trocar.');
+    });
+  }
+  // a caixa sem os CDs que já estão na bandeja
+  function stageView(out) {
+    S.view = S.all.filter(function (a) { return out.indexOf(a.id) < 0; });
+    resetCrate();
+    pos = dest = clampPos(Math.round(pos));
+    vel = 0;
+  }
+
+  // ready: abre com os CDs de antes já na bandeja, sem escolher de novo
+  function openStage(k, ready) {
+    var md = Moods.get(k), fresh = !stage, mo = Store.moment(), st = { m: k, ids: [], busy: true };
+    var keep = S.view[S.focus];
+    endAuto();
+    stage = st;
+    moOut = {};
+    if (S.q) { S.q = ''; $('find').value = ''; $('findbar').hidden = true; }
+    $('app').classList.add('stage');
+    $('trMood').innerHTML = '<span class="dot" style="background:' + md.c + '"></span>' + md.name;
+    for (var i = 0; i < 3; i++) fillSlot(i, null);
+    if (fresh) history.pushState({ mood: 1 }, '');
+    layout();
+    if (ready) {
+      st.ids = byIds(mo.ids).map(function (a) { return a.id; });
+      st.busy = false;
+      $('tray').classList.remove('busy');
+      stageView(st.ids);
+      byIds(st.ids).forEach(function (a, i) { fillSlot(i, a); });
+      trayText('Toque num CD para trocar.');
+      draw();
+      return;
     }
-    // troca os CDs das posições "at" por outros que combinem
-    function swap(at) {
-      if (S.all.length <= mo.ids.length) { toast('Sua estante só tem esses CDs.'); return; }
-      var keep = byIds(mo.ids).filter(function (a, i) { return at.indexOf(i) < 0; });
-      at.forEach(function (i) { moOut[mo.ids[i]] = 1; });
-      function choose(from) {
-        var skip = {}, id;
-        mo.ids.forEach(function (x) { skip[x] = 1; });
-        for (id in moOut) skip[id] = 1;
-        return Moods.pick(from, tagsOf, mo.m, at.length, skip, keep);
+    S.view = S.all.slice();
+    resetCrate();
+    pos = dest = Math.max(0, S.view.indexOf(keep));
+    vel = 0;
+    $('tray').classList.add('busy');
+    trayText('Procurando na sua estante…');
+    draw();
+    // começa a folhear na hora; se ainda falta saber o clima de algum CD, espera folheando (no máximo 2,5 s)
+    var ok = false, t0 = Date.now();
+    allTags().then(function () { ok = true; });
+    function look() {
+      if (stage !== st || ok || Date.now() - t0 > 2500 || S.view.length < 4) return null;
+      return glide(pos > S.view.length / 2 ? Math.max(0, Math.round(pos) - 9) : Math.min(S.view.length - 1, Math.round(pos) + 9)).then(look);
+    }
+    wait(60).then(look).then(function () {
+      if (stage !== st) return;
+      st.ids = Moods.pick(S.all, tagsOf, k, 3, {}).map(function (a) { return a.id; });
+      Store.setMoment({ m: k, ids: st.ids });
+      pullAll(st, st.ids.map(function (x, i) { return i; }));
+    });
+  }
+  // troca os CDs dos lugares "at": voltam para a caixa, e ela folheia de novo
+  function swapCds(at) {
+    var st = stage;
+    if (!st || st.busy) return;
+    if (S.all.length <= st.ids.length) { toast('Sua estante só tem esses CDs.'); return; }
+    var old = at.map(function (i) { return st.ids[i]; }), keep = byIds(st.ids).filter(function (a) { return old.indexOf(a.id) < 0; });
+    old.forEach(function (id) { moOut[id] = 1; });
+    function choose(from) {
+      var skip = {}, id;
+      st.ids.forEach(function (x) { skip[x] = 1; });
+      for (id in moOut) skip[id] = 1;
+      return Moods.pick(from, tagsOf, st.m, at.length, skip, keep);
+    }
+    // primeiro os que combinam e ainda não apareceram; depois, recomeça por eles; só então o resto
+    var fit = Moods.good(S.all, tagsOf, st.m), n = at.length, got = choose(fit);
+    if (got.length < n && fit.length >= n + 3) { moOut = {}; got = choose(fit); }
+    if (got.length < n) got = choose(S.all);
+    if (got.length < n) { moOut = {}; got = choose(S.all); }
+    at = at.slice(0, got.length);
+    if (!at.length) { toast('Sua estante não tem outro CD para trocar.'); return; }
+    st.busy = true;
+    $('tray').classList.add('busy');
+    trayText('Procurando outro…');
+    at.forEach(function (i, j) {
+      var a = byIds([st.ids[i]])[0];
+      fly(a, slotEl(i).querySelector('.dc-cv'), true).then(function (f) { f.parentNode.removeChild(f); });
+      fillSlot(i, null);
+      st.ids[i] = got[j].id;
+    });
+    Store.setMoment({ m: st.m, ids: st.ids });
+    wait(200).then(function () {
+      if (stage !== st) return;
+      // os CDs devolvidos voltam para o lugar deles, sem mexer no que está na tela
+      var cur = S.view[Math.round(pos)], inTray = st.ids.filter(function (id, i) { return at.indexOf(i) < 0; });
+      S.view = S.all.filter(function (a) { return inTray.indexOf(a.id) < 0; });
+      resetCrate();
+      pos = dest = Math.max(0, S.view.indexOf(cur));
+      pullAll(st, at);
+    });
+  }
+  function endAuto() {
+    auto = null;
+    gap = null;
+    setMoving(false);
+    Array.prototype.forEach.call(document.querySelectorAll('.fly'), function (f) { f.parentNode.removeChild(f); });
+  }
+  function closeStage(fromPop) {
+    if (!stage) return;
+    stage = null;
+    endAuto();
+    $('app').classList.remove('stage');
+    layout();
+    if (Store.moment()) showMoment(); else applyFilter(); // a prateleira do momento fica na frente
+    if (!fromPop && history.state && history.state.mood) { S.ignorePop = true; history.back(); }
+  }
+
+  // mistura as músicas dos CDs: sorteia a ordem e evita duas seguidas do mesmo CD
+  function mixTracks(lists) {
+    lists = lists.map(function (l) { return shuffle(l.slice()); });
+    var out = [], prev = -1;
+    for (;;) {
+      var left = 0, other = 0;
+      lists.forEach(function (l, i) { left += l.length; if (i !== prev) other += l.length; });
+      if (!left) return out;
+      var r = Math.random() * (other || left), pick = prev;
+      if (other) for (var i = 0; i < lists.length; i++) {
+        if (i === prev) continue;
+        r -= lists[i].length; // CD com mais músicas sobrando tem mais chance: espalha por igual
+        if (r < 0) { pick = i; break; }
       }
-      // primeiro os que combinam e ainda não apareceram; depois, recomeça por eles; só então o resto
-      var fit = Moods.good(S.all, tagsOf, mo.m), n = at.length, got = choose(fit);
-      if (got.length < n && fit.length >= n + 3) { moOut = {}; got = choose(fit); }
-      if (got.length < n) got = choose(S.all);
-      if (got.length < n) { moOut = {}; got = choose(S.all); }
-      at.forEach(function (i, j) { if (got[j]) mo.ids[i] = got[j].id; });
-      Store.setMoment(mo);
-      render(at.length > 1 ? -1 : at[0]);
+      // um CD com mais da metade do que falta precisa sair já, senão sobra sozinho no fim
+      lists.forEach(function (l, i) { if (i !== prev && l.length * 2 > left) pick = i; });
+      out.push(lists[pick].pop());
+      prev = pick;
     }
-    w.onclick = function (e) {
-      var b = e.target.closest('button');
-      if (!b) return;
-      var k = b.getAttribute('data-a');
-      if (!k) swap([+b.getAttribute('data-i')]);
-      else if (k === 'all') swap(mo.ids.map(function (x, i) { return i; }));
-      else if (k === 'mood') openMoods();
-      else { closeSheet(); playMoment(); }
-    };
-    render(-1);
-    openSheet(md.name, w, true);
-    S.afterSheet = showMoment; // ao fechar, a prateleira do momento fica na frente
-    S.all.forEach(function (a) { if (!DEMO && !tagsOf(a.id) && Similar.tagsCached(a.id)) loadTags(a); });
   }
   function playMoment() {
     var mo = Store.moment(), l = mo ? byIds(mo.ids) : [], id = devId();
     if (!l.length) return;
     if (!id) { openDevices(playMoment, 'Escolha onde o som vai sair.'); return; }
-    toast('Colocando ' + (l.length > 1 ? 'os ' + l.length + ' CDs' : 'o CD') + ' para tocar…', 2500);
+    toast(l.length > 1 ? 'Misturando as músicas dos ' + l.length + ' CDs…' : 'Colocando o CD para tocar…', 2500);
     Promise.all(l.map(function (a) {
       return S.tracks[a.id] || api.album(a.id).then(function (t) { S.tracks[a.id] = t; return t; });
     })).then(function (t) {
-      var uris = [];
-      t.forEach(function (x) { x.forEach(function (y) { uris.push(y.uri); }); });
-      cmd(api.playTracks(id, uris), playMoment);
+      cmd(api.playTracks(id, mixTracks(t).map(function (y) { return y.uri; })), playMoment);
     }, function (e) { handleErr(e, playMoment); });
   }
 
@@ -1378,11 +1565,20 @@
       if (!$('sheet').hidden) closeSheet();
       if (org) closeOrganize(true, true); // o botão voltar também salva
       else if (S.album) closeAlbum(true);
+      else if (stage) closeStage(true);
       else if (dc.open) closeDiscover(true);
     });
     $('bMood').onclick = openMoods;
     $('bMoPlay').onclick = playMoment;
-    $('bMoSwap').onclick = openMoment;
+    $('bMoSwap').onclick = function () { var mo = Store.moment(); if (mo) openStage(mo.m, true); };
+    $('trSlots').onclick = function (e) {
+      var b = e.target.closest('.tr-s');
+      if (b && b.classList.contains('full')) swapCds([+b.getAttribute('data-i')]);
+    };
+    $('bTrAll').onclick = function () { if (stage) swapCds(stage.ids.map(function (x, i) { return i; })); };
+    $('bTrMood').onclick = openMoods;
+    $('bTrOk').onclick = function () { closeStage(); };
+    $('bTrPlay').onclick = function () { if (stage && stage.ids.length) { closeStage(); playMoment(); } };
     bindOrganize();
     $('bDisc').onclick = function () { discoverHome(); };
     $('bDcBack').onclick = function () { closeDiscover(); };
@@ -1419,6 +1615,7 @@
     document.addEventListener('keydown', function (e) {
       if (e.target.tagName === 'INPUT') return;
       if (!$('sheet').hidden) { if (e.keyCode === 27) closeSheet(); return; }
+      if (stage) { if (e.keyCode === 27) closeStage(); return; }
       if (org) { if (e.keyCode === 27) closeOrganize(false); return; }
       if (S.album) { if (e.keyCode === 27 || e.keyCode === 8) closeAlbum(); return; }
       if (dc.open) { if (e.keyCode === 27) closeDiscover(); return; }
