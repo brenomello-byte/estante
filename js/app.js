@@ -1027,6 +1027,18 @@
     vel = 0;
   }
 
+  // põe os CDs na ordem da caixa, para ela folhear num sentido só, sem ir e voltar.
+  // Se há escolhidos dos dois lados do CD da frente, começa um pouco antes do primeiro.
+  function route(ids) {
+    var at = {}, p = Math.round(pos);
+    S.view.forEach(function (x, i) { at[x.id] = i; });
+    ids.sort(function (x, y) { return at[x] - at[y]; });
+    var lo = at[ids[0]], hi = at[ids[ids.length - 1]];
+    if (hi <= p - 3) ids.reverse();
+    else if (lo < p + 3) { pos = dest = Math.max(0, lo - 6); vel = 0; }
+    return ids;
+  }
+
   // ready: abre com os CDs de antes já na bandeja, sem escolher de novo
   function openStage(k, ready) {
     var md = Moods.get(k), fresh = !stage, mo = Store.moment(), st = { m: k, ids: [], busy: true };
@@ -1059,25 +1071,19 @@
     $('tray').classList.add('busy');
     trayText('Procurando na sua estante…');
     draw();
-    // começa a folhear na hora; se ainda falta saber o clima de algum CD, espera folheando (no máximo 2,5 s)
-    var ok = false, t0 = Date.now();
-    allTags().then(function () { ok = true; });
-    function look() {
-      if (stage !== st || ok || Date.now() - t0 > 2500 || S.view.length < 4) return null;
-      return glide(pos > S.view.length / 2 ? Math.max(0, Math.round(pos) - 9) : Math.min(S.view.length - 1, Math.round(pos) + 9)).then(look);
-    }
-    wait(60).then(look).then(function () {
+    // já sabe o clima de quase todos? escolhe na hora. Senão espera um instante, com a caixa parada.
+    var t0 = Date.now();
+    function known() { return S.all.filter(function (a) { return tagsOf(a.id); }).length >= S.all.length * 0.8; }
+    allTags();
+    (function go() {
       if (stage !== st) return;
-      st.ids = Moods.pick(S.all, tagsOf, k, 3, {}).map(function (a) { return a.id; });
-      // puxa os CDs na ordem em que aparecem na caixa, começando pela ponta mais próxima
-      var at = {};
-      S.view.forEach(function (x, i) { at[x.id] = i; });
-      st.ids.sort(function (x, y) { return at[x] - at[y]; });
-      if (Math.abs(at[st.ids[st.ids.length - 1]] - pos) < Math.abs(at[st.ids[0]] - pos)) st.ids.reverse();
+      if (!known() && Date.now() - t0 < 1500) { setTimeout(go, 60); return; }
+      st.ids = route(Moods.pick(S.all, tagsOf, k, 3, {}).map(function (a) { return a.id; }));
       Store.setMoment({ m: k, ids: st.ids });
       $('bTrPlay').disabled = false;
+      draw();
       pullAll(st, st.ids.map(function (x, i) { return i; }));
-    });
+    })();
   }
   // troca os CDs dos lugares "at": voltam para a caixa, e ela folheia de novo
   function swapCds(at) {
@@ -1102,7 +1108,10 @@
     st.busy = true;
     $('tray').classList.add('busy');
     trayText('Procurando outro…');
-    if (n > 1) got.sort(function (x, y) { return S.all.indexOf(x) - S.all.indexOf(y); }); // na ordem da caixa
+    if (n > 1) { // a caixa está escondida atrás dos CDs grandes: acerta o ponto de partida agora
+      var order = route(got.map(function (a) { return a.id; }));
+      got = byIds(order);
+    }
     // encolhe a bandeja, devolve os CDs para a caixa e folheia de novo
     bigTray(false).then(function () {
       if (stage !== st) return null;
