@@ -19,7 +19,7 @@ svg.i { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-widt
 .top { display: flex; align-items: center; height: 56px; flex: none; }
 .brand { font-size: 22px; font-weight: 500; letter-spacing: -.4px; margin-right: 18px; white-space: nowrap; }
 .chips { flex: 1; display: flex; align-items: center; overflow-x: auto; overflow-y: hidden; white-space: nowrap; -webkit-overflow-scrolling: touch; margin-right: 6px; }
-.chips::-webkit-scrollbar, .spines::-webkit-scrollbar { display: none; }
+.chips::-webkit-scrollbar { display: none; }
 .chip { flex: none; height: 40px; padding: 0 16px; border-radius: 20px; color: var(--mut); margin-right: 6px; font-size: 15px; display: inline-flex; align-items: center; }
 .chip svg.i { width: 18px; height: 18px; margin-right: 4px; }
 .chip.on { background: var(--text); color: var(--bg); }
@@ -42,6 +42,21 @@ svg.i { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-widt
   border: 1px solid rgba(255,255,255,.3); border-radius: 4px; overflow: hidden; will-change: transform;
   -webkit-transition: -webkit-transform .38s cubic-bezier(.2,.7,.3,1); transition: transform .38s cubic-bezier(.2,.7,.3,1); }
 .case.now { -webkit-transition: none; transition: none; }
+/* caixinha de acrílico com espessura (3D): frente + 4 bordas que vão para trás */
+.jc { position: absolute; left: 0; bottom: 6px; width: var(--cw); height: var(--ch);
+  -webkit-transform-style: preserve-3d; transform-style: preserve-3d; will-change: transform; }
+.jc .case { left: 0; top: 0; bottom: auto; will-change: auto; -webkit-transition: none; transition: none;
+  background: rgba(255,255,255,.07); box-shadow: inset 0 0 0 1px rgba(255,255,255,.06); }
+.jc .shade { -webkit-transition: none; transition: none; }
+.ed { position: absolute; box-sizing: border-box; background: rgba(200,210,222,.2); border: 1px solid rgba(255,255,255,.34); }
+.ed-l, .ed-r { top: 0; width: var(--th); height: var(--ch); -webkit-transform-origin: 0 50%; transform-origin: 0 50%;
+  -webkit-transform: rotateY(90deg); transform: rotateY(90deg); }
+.ed-l { left: 0; background: #2a2a2e no-repeat center; background-size: cover; box-shadow: inset 0 0 0 999px rgba(10,10,12,.45); border-color: rgba(255,255,255,.4); }
+.ed-r { left: 100%; background: rgba(190,200,214,.22);
+  background-image: repeating-linear-gradient(0deg, rgba(255,255,255,.12) 0, rgba(255,255,255,.12) 1px, transparent 1px, transparent 5px); }
+.ed-t, .ed-b { left: 0; width: var(--cw); height: var(--th); -webkit-transform-origin: 50% 0; transform-origin: 50% 0;
+  -webkit-transform: rotateX(-90deg); transform: rotateX(-90deg); }
+.ed-t { top: 0; } .ed-b { top: 100%; background: rgba(120,126,136,.3); }
 .case .cov { position: absolute; left: calc(var(--cw) * .095); top: calc(var(--ch) * .035); width: calc(var(--ch) * .93); height: calc(var(--ch) * .93);
   object-fit: cover; background: #222; display: block; }
 .case .hinge { position: absolute; left: 0; top: 0; bottom: 0; width: calc(var(--cw) * .075); background: rgba(255,255,255,.13); border-right: 1px solid rgba(255,255,255,.32); }
@@ -56,17 +71,6 @@ svg.i { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-widt
 .focus-info { flex: none; text-align: center; height: 58px; padding-top: 8px; }
 .f-title { font-size: 20px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .f-meta { color: var(--mut); font-size: 13px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
-/* ---------- lombadas ---------- */
-.spines-wrap { flex: none; }
-.spines { position: relative; height: 128px; display: flex; align-items: flex-end; overflow-x: auto; overflow-y: hidden; padding: 14px 4px 0; -webkit-overflow-scrolling: touch; }
-.spine { flex: none; position: relative; width: 24px; height: 110px; margin-right: 2px; border: 1px solid rgba(255,255,255,.28); border-radius: 2px;
-  background: #2a2a2e no-repeat left center; background-size: auto 100%; overflow: hidden;
-  -webkit-transition: -webkit-transform .25s; transition: transform .25s; }
-.spine span { position: absolute; top: 0; bottom: 0; left: 3px; right: 3px; -webkit-writing-mode: vertical-rl; writing-mode: vertical-rl;
-  -webkit-transform: rotate(180deg); transform: rotate(180deg); font-size: 11px; font-weight: 500; color: #fff; background: rgba(0,0,0,.55);
-  padding: 6px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; line-height: 18px; }
-.spine.on { -webkit-transform: translateY(-12px); transform: translateY(-12px); border-color: var(--acc); }
 
 /* ---------- tocando agora ---------- */
 .now { flex: none; display: flex; align-items: center; height: 64px; margin-top: 10px; }
