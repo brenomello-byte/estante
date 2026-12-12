@@ -65,6 +65,8 @@
     $('bAlSimilar').innerHTML = ICON('spark') + 'Parecidos';
     $('bMood').innerHTML = ICON('sun') + 'Mood';
     $('bMoPlay').innerHTML = ICON('play') + 'Tocar misturado';
+    $('quBackIcon').innerHTML = ICON('back');
+    $('bQuMix').innerHTML = ICON('refresh') + 'Misturar de novo';
     $('bTrPlay').innerHTML = ICON('play') + 'Tocar';
     $('bTrAll').innerHTML = ICON('refresh') + 'Trocar todos';
     $('bMoSwap').innerHTML = ICON('swap') + 'Trocar CDs';
@@ -92,7 +94,9 @@
     $('organize').hidden = true;
     org = null;
     stage = null;
-    $('app').classList.remove('stage');
+    $('app').classList.remove('stage', 'done');
+    $('queue').hidden = true;
+    qu.open = false;
     $('login').hidden = false;
     if (msg) $('loginMsg').textContent = msg;
     $('bLogin').hidden = !!noButton;
@@ -502,6 +506,7 @@
     $('devName').textContent = dev ? dev.name : 'escolher aparelho';
     $('devIcon').innerHTML = ICON(devIcon(dev && dev.type));
     syncAlbum();
+    syncQueue();
     renderVol();
   }
   function tick() {
@@ -614,8 +619,9 @@
     $('alDiscFace').classList.remove('spin');
     if (!fromPop && history.state && history.state.al) { S.ignorePop = true; history.back(); }
   }
-  function layoutAlbum() {
-    var art = $('alArt'), h = art.clientHeight, w = art.clientWidth;
+  function layoutAlbum() { layoutArt($('alArt')); }
+  function layoutArt(art) {
+    var h = art.clientHeight, w = art.clientWidth;
     var ch = Math.round(Math.min(h * 0.8, w / 1.62));
     art.style.setProperty('--ch', ch + 'px');
     art.style.setProperty('--cw', Math.round(ch * 1.12) + 'px');
@@ -895,15 +901,9 @@
   var stage = null, auto = null, gap = null;
   function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
-  // folheia sozinha até o CD "to"; se ele está perto, vai até longe e volta, como quem procura
+  // folheia sozinha, do CD que está na frente direto até o CD "to"
   function glide(to) {
-    var n = S.view.length, d = Math.abs(to - pos), legs = [];
-    if (d >= 7) legs.push({ a: pos, b: to, ms: 950 + Math.min(d, 22) * 15 });
-    else {
-      var l = Math.max(0, to - 12), r = Math.min(n - 1, to + 12), turn = to - l > r - to ? l : r;
-      if (Math.abs(turn - pos) > 0.5) legs.push({ a: pos, b: turn, ms: 220 + 30 * Math.min(22, Math.abs(turn - pos)) });
-      legs.push({ a: turn, b: to, ms: 480 + 42 * Math.abs(turn - to) });
-    }
+    var d = Math.abs(to - pos), legs = [{ a: pos, b: to, ms: 380 + 85 * Math.min(d, 12) }];
     return new Promise(function (ok) {
       auto = { legs: legs, t: 0, to: to, ok: ok };
       vel = 0;
@@ -969,6 +969,24 @@
     b.querySelector('.t').textContent = a ? a.name : '';
     b.querySelector('.a').textContent = a ? a.artist : '';
   }
+  // bandeja grande (os 3 escolhidos) ou pequena (enquanto a caixa folheia); os CDs crescem e encolhem no caminho
+  function bigTray(on, still) {
+    var app = $('app');
+    if (app.classList.contains('done') === on) return Promise.resolve();
+    var cv = Array.prototype.slice.call($('trSlots').querySelectorAll('.dc-cv')), r = cv.map(function (c) { return c.getBoundingClientRect(); });
+    app.classList.toggle('done', on);
+    layout();
+    if (still) return Promise.resolve();
+    cv.forEach(function (c, i) {
+      var n = c.getBoundingClientRect();
+      c.style.transition = 'none';
+      c.style.transformOrigin = '0 0';
+      c.style.transform = 'translate(' + (r[i].left - n.left).toFixed(1) + 'px,' + (r[i].top - n.top).toFixed(1) + 'px) scale(' + (r[i].width / n.width).toFixed(3) + ')';
+    });
+    void app.offsetWidth;
+    cv.forEach(function (c) { c.style.transition = 'transform .4s cubic-bezier(.3,.1,.2,1)'; c.style.transform = 'none'; });
+    return wait(420).then(function () { cv.forEach(function (c) { c.style.transition = c.style.transform = ''; }); });
+  }
   function trayText(t) { $('trHint').textContent = t; }
 
   // folheia até o CD, puxa e põe no lugar "i" da bandeja
@@ -998,6 +1016,7 @@
       st.busy = false;
       $('tray').classList.remove('busy');
       trayText('Não é esse? Toque no CD para trocar.');
+      bigTray(true);
     });
   }
   // a caixa sem os CDs que já estão na bandeja
@@ -1021,6 +1040,7 @@
     $('trMood').innerHTML = '<span class="dot" style="background:' + md.c + '"></span>' + md.name;
     for (var i = 0; i < 3; i++) fillSlot(i, null);
     if (fresh) history.pushState({ mood: 1 }, '');
+    $('app').classList.toggle('done', !!ready);
     layout();
     if (ready) {
       st.ids = byIds(mo.ids).map(function (a) { return a.id; });
@@ -1049,6 +1069,11 @@
     wait(60).then(look).then(function () {
       if (stage !== st) return;
       st.ids = Moods.pick(S.all, tagsOf, k, 3, {}).map(function (a) { return a.id; });
+      // puxa os CDs na ordem em que aparecem na caixa, começando pela ponta mais próxima
+      var at = {};
+      S.view.forEach(function (x, i) { at[x.id] = i; });
+      st.ids.sort(function (x, y) { return at[x] - at[y]; });
+      if (Math.abs(at[st.ids[st.ids.length - 1]] - pos) < Math.abs(at[st.ids[0]] - pos)) st.ids.reverse();
       Store.setMoment({ m: k, ids: st.ids });
       $('bTrPlay').disabled = false;
       pullAll(st, st.ids.map(function (x, i) { return i; }));
@@ -1077,14 +1102,19 @@
     st.busy = true;
     $('tray').classList.add('busy');
     trayText('Procurando outro…');
-    at.forEach(function (i, j) {
-      var a = byIds([st.ids[i]])[0];
-      fly(a, slotEl(i).querySelector('.dc-cv'), true).then(function (f) { f.parentNode.removeChild(f); });
-      fillSlot(i, null);
-      st.ids[i] = got[j].id;
-    });
-    Store.setMoment({ m: st.m, ids: st.ids });
-    wait(200).then(function () {
+    if (n > 1) got.sort(function (x, y) { return S.all.indexOf(x) - S.all.indexOf(y); }); // na ordem da caixa
+    // encolhe a bandeja, devolve os CDs para a caixa e folheia de novo
+    bigTray(false).then(function () {
+      if (stage !== st) return null;
+      at.forEach(function (i, j) {
+        var a = byIds([st.ids[i]])[0];
+        fly(a, slotEl(i).querySelector('.dc-cv'), true).then(function (f) { if (f.parentNode) f.parentNode.removeChild(f); });
+        fillSlot(i, null);
+        st.ids[i] = got[j].id;
+      });
+      Store.setMoment({ m: st.m, ids: st.ids });
+      return wait(200);
+    }).then(function () {
       if (stage !== st) return;
       // os CDs devolvidos voltam para o lugar deles, sem mexer no que está na tela
       var cur = S.view[Math.round(pos)], inTray = st.ids.filter(function (id, i) { return at.indexOf(i) < 0; });
@@ -1104,7 +1134,7 @@
     if (!stage) return;
     stage = null;
     endAuto();
-    $('app').classList.remove('stage');
+    $('app').classList.remove('stage', 'done');
     layout();
     if (Store.moment()) showMoment(); else applyFilter(); // a prateleira do momento fica na frente
     if (!fromPop && history.state && history.state.mood) { S.ignorePop = true; history.back(); }
@@ -1131,15 +1161,91 @@
     }
   }
   function playMoment() {
-    var mo = Store.moment(), l = mo ? byIds(mo.ids) : [], id = devId();
+    var mo = Store.moment(), l = mo ? byIds(mo.ids) : [];
     if (!l.length) return;
-    if (!id) { openDevices(playMoment, 'Escolha onde o som vai sair.'); return; }
+    if (!devId()) { openDevices(playMoment, 'Escolha onde o som vai sair.'); return; }
     toast(l.length > 1 ? 'Misturando as músicas dos ' + l.length + ' CDs…' : 'Colocando o CD para tocar…', 2500);
     Promise.all(l.map(function (a) {
       return S.tracks[a.id] || api.album(a.id).then(function (t) { S.tracks[a.id] = t; return t; });
     })).then(function (t) {
-      cmd(api.playTracks(id, mixTracks(t).map(function (y) { return y.uri; })), playMoment);
+      var list = mixTracks(t.map(function (x, i) {
+        return x.map(function (y) { return { name: y.name, ms: y.ms, uri: y.uri, al: l[i].id }; });
+      })).slice(0, 300);
+      Store.setMix({ m: mo.m, list: list });
+      playMix(0);
+      openQueue();
     }, function (e) { handleErr(e, playMoment); });
+  }
+
+  // ---------- fila misturada ----------
+  var qu = { open: false, i: 0, until: 0 };
+  // toca a fila a partir da música "i"
+  function playMix(i) {
+    var mix = Store.mix(), retry = function () { playMix(i); };
+    if (!mix) return;
+    if (!devId()) { openDevices(retry, 'Escolha onde o som vai sair.'); return; }
+    qu.i = i;
+    qu.until = Date.now() + 5000; // o Spotify leva um instante para contar o que está tocando
+    syncQueue();
+    // a fila já vem misturada: com o "aleatório" do Spotify ligado, a ordem não bateria com a da tela
+    var off = S.player && S.player.shuffle_state ? api.shuffle(false).catch(noop) : Promise.resolve();
+    qu.sh = false;
+    cmd(off.then(function () { return api.playTracks(devId(), mix.list.map(function (t) { return t.uri; }), i); }), retry);
+  }
+  // posição da música atual na fila, ou -1 se o que toca agora não é a fila misturada
+  function mixAt() {
+    var mix = Store.mix(), st = S.player, it = st && st.item;
+    if (!mix || !it || (st.context && /:(album|playlist|artist|show):/.test(st.context.uri || ''))) return -1;
+    var from = it.linked_from && it.linked_from.uri;
+    function same(t) { return t.uri === it.uri || t.uri === from; }
+    if (mix.list[qu.i] && same(mix.list[qu.i])) return qu.i;
+    for (var i = 0; i < mix.list.length; i++) if (same(mix.list[i])) return i;
+    return -1;
+  }
+  function openQueue() {
+    var mix = Store.mix(), md = mix && Moods.get(mix.m), by = {};
+    if (!mix) return;
+    S.all.forEach(function (a) { by[a.id] = a; });
+    qu.by = by;
+    qu.cover = '';
+    $('quTitle').textContent = 'Fila misturada' + (md ? ': ' + md.name : '');
+    $('quList').innerHTML = mix.list.map(function (t, i) {
+      var a = by[t.al] || {};
+      return '<button class="trk qt" data-i="' + i + '"><span class="n mono">' + pad2(i + 1) + '</span><img loading="lazy" alt="" src="' + esc(a.sm || a.img || '') + '">' +
+        '<span class="nm">' + esc(t.name) + '<i>' + esc([a.artist, a.name].filter(Boolean).join(' · ')) + '</i></span><span class="d mono">' + mmss(t.ms) + '</span></button>';
+    }).join('');
+    $('queue').hidden = false;
+    layoutArt($('quArt'));
+    if (!qu.open) {
+      qu.open = true;
+      // vindo da tela do mood, a fila toma o lugar dela no botão "voltar"
+      if (history.state) history.replaceState({ q: 1 }, ''); else history.pushState({ q: 1 }, '');
+    }
+    syncQueue(true);
+  }
+  function closeQueue(fromPop) {
+    if (!qu.open) return;
+    qu.open = false;
+    $('queue').hidden = true;
+    $('quFace').classList.remove('spin');
+    if (!fromPop && history.state && history.state.q) { S.ignorePop = true; history.back(); }
+  }
+  function syncQueue(jump) {
+    var i = mixAt();
+    if (i >= 0 && Date.now() > qu.until - 3500) qu.i = i;
+    if (i >= 0 && S.player.shuffle_state && !qu.sh) { qu.sh = true; api.shuffle(false).catch(noop); }
+    if (!qu.open) return;
+    var mix = Store.mix(), t = mix && mix.list[qu.i], a = t && qu.by[t.al], box = $('quList'), row = box.children[qu.i];
+    var live = i >= 0 || Date.now() < qu.until;
+    Array.prototype.forEach.call(box.querySelectorAll('.on'), function (b) { if (b !== row || !live) b.classList.remove('on'); });
+    if (row && live && !row.classList.contains('on')) { row.classList.add('on'); jump = true; }
+    if (row && jump) box.scrollTop = Math.max(0, row.offsetTop - box.offsetTop - box.clientHeight / 3);
+    if (a && qu.cover !== a.id) {
+      qu.cover = a.id;
+      $('quCov').src = a.big || a.img;
+      $('quFace').style.backgroundImage = 'url("' + (a.big || a.img) + '")';
+    }
+    $('quFace').classList.toggle('spin', i >= 0 && S.player.is_playing);
   }
 
   // ---------- organizar a ordem dos CDs ----------
@@ -1539,6 +1645,8 @@
     $('bNext').onclick = function () { cmd(api.next()); };
     $('bPrev').onclick = function () { cmd(api.prev()); };
     $('lcd').onclick = function () {
+      if (qu.open) { closeQueue(); return; }
+      if (mixAt() >= 0) { openQueue(); return; } // tocando misturado: mostra a fila, não o álbum
       var it = S.player && S.player.item;
       if (!it || !it.album) return;
       var a = S.all.filter(function (x) { return x.id === it.album.id; })[0];
@@ -1567,11 +1675,15 @@
       if (!$('sheet').hidden) closeSheet();
       if (org) closeOrganize(true, true); // o botão voltar também salva
       else if (S.album) closeAlbum(true);
+      else if (qu.open) closeQueue(true);
       else if (stage) closeStage(true);
       else if (dc.open) closeDiscover(true);
     });
     $('bMood').onclick = openMoods;
     $('bMoPlay').onclick = playMoment;
+    $('bQuBack').onclick = function () { closeQueue(); };
+    $('bQuMix').onclick = playMoment;
+    $('quList').onclick = function (e) { var b = e.target.closest('.qt'); if (b) playMix(+b.getAttribute('data-i')); };
     $('bMoSwap').onclick = function () { var mo = Store.moment(); if (mo) openStage(mo.m, true); };
     $('trSlots').onclick = function (e) {
       var b = e.target.closest('.tr-s');
@@ -1580,7 +1692,7 @@
     $('bTrAll').onclick = function () { if (stage) swapCds(stage.ids.map(function (x, i) { return i; })); };
     $('bTrMood').onclick = openMoods;
     $('bTrOk').onclick = function () { closeStage(); };
-    $('bTrPlay').onclick = function () { if (stage && stage.ids.length) { closeStage(); playMoment(); } };
+    $('bTrPlay').onclick = function () { if (stage && stage.ids.length) { closeStage(true); playMoment(); } };
     bindOrganize();
     $('bDisc').onclick = function () { discoverHome(); };
     $('bDcBack').onclick = function () { closeDiscover(); };
@@ -1612,11 +1724,12 @@
       if (v === null) { setVol(50); return; }
       if (v > 0) { vol.prev = v; setVol(0); } else setVol(vol.prev || 40);
     };
-    window.addEventListener('resize', function () { clearTimeout(layout.t); layout.t = setTimeout(function () { layout(); layoutOrg(); }, 120); });
+    window.addEventListener('resize', function () { clearTimeout(layout.t); layout.t = setTimeout(function () { layout(); layoutOrg(); if (qu.open) layoutArt($('quArt')); }, 120); });
     document.addEventListener('visibilitychange', function () { if (!document.hidden) pollPlayer(); });
     document.addEventListener('keydown', function (e) {
       if (e.target.tagName === 'INPUT') return;
       if (!$('sheet').hidden) { if (e.keyCode === 27) closeSheet(); return; }
+      if (qu.open) { if (e.keyCode === 27) closeQueue(); return; }
       if (stage) { if (e.keyCode === 27) closeStage(); return; }
       if (org) { if (e.keyCode === 27) closeOrganize(false); return; }
       if (S.album) { if (e.keyCode === 27 || e.keyCode === 8) closeAlbum(); return; }

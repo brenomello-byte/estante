@@ -47,7 +47,7 @@ var Demo = (function () {
       st.playing = false; prog = tr.ms;
     }
     return {
-      device: st.device, is_playing: st.playing, progress_ms: prog,
+      context: st.q ? null : { uri: a.uri }, device: st.device, is_playing: st.playing, progress_ms: prog,
       item: { name: tr.name, uri: tr.uri, track_number: tr.n, duration_ms: tr.ms,
         artists: [{ name: a.artist }], album: { id: a.id, name: a.name, images: [{ url: a.img, width: 300 }] } }
     };
@@ -89,7 +89,12 @@ var Demo = (function () {
         st = { device: d, album: a, pos: pos || 0, base: 0, startedAt: Date.now(), playing: true };
         return later(null);
       },
-      playTracks: function (devId, uris) { return this.play(devId, uris[0].replace(/:\d+$/, ''), 0); },
+      playTracks: function (devId, uris, pos) {
+        var r = this.play(devId, uris[pos || 0].replace(/:\d+$/, ''), +uris[pos || 0].split(':').pop());
+        if (st) { st.q = uris; st.qi = pos || 0; }
+        return r;
+      },
+      shuffle: function () { return later(null); },
       tags: function (id) {
         var T = ['disco', 'bossa nova', 'soul', 'ambient', 'hard rock', 'grunge', 'city pop', 'gospel', 'vocal jazz', 'folk'], o = {};
         o[T[+id.replace(/\D/g, '') % T.length]] = 1;
@@ -97,7 +102,10 @@ var Demo = (function () {
       },
       resume: function () { if (st && !st.playing) { st.playing = true; st.startedAt = Date.now(); } return later(null); },
       pause: function () { if (st && st.playing) { st.base += Date.now() - st.startedAt; st.playing = false; } return later(null); },
-      next: function () { if (st && st.pos < st.album.n - 1) { st.pos++; st.base = 0; st.startedAt = Date.now(); } return later(null); },
+      next: function () {
+        if (st && st.q && st.qi < st.q.length - 1) return this.playTracks(st.device.id, st.q, st.qi + 1);
+        if (st && st.pos < st.album.n - 1) { st.pos++; st.base = 0; st.startedAt = Date.now(); } return later(null);
+      },
       prev: function () { if (st) { st.pos = Math.max(0, st.pos - 1); st.base = 0; st.startedAt = Date.now(); } return later(null); },
       transfer: function (id) { if (st) st.device = findDev(id); return later(null); }
     }

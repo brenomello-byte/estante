@@ -125,6 +125,8 @@ svg.i { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-widt
 .btn.big { height: 60px; font-size: 18px; padding: 0 40px; border-radius: 30px; }
 .btn.danger { color: #f09595; border-color: #6b2b2b; }
 .tracks { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.tracks::-webkit-scrollbar, .sh-body::-webkit-scrollbar, .dc-body::-webkit-scrollbar, .or-body::-webkit-scrollbar { width: 6px; background: transparent; }
+.tracks::-webkit-scrollbar-thumb, .sh-body::-webkit-scrollbar-thumb, .dc-body::-webkit-scrollbar-thumb, .or-body::-webkit-scrollbar-thumb { background: #3a3a40; border-radius: 3px; }
 .trk { display: flex; align-items: center; width: 100%; height: 52px; border-bottom: 1px solid var(--line); text-align: left; font-size: 17px; }
 .trk .n { width: 46px; color: var(--mut); flex: none; }
 .trk .nm { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -240,6 +242,33 @@ svg.i { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-widt
 .busy .sw, .busy #bTrAll { opacity: .35; }
 .fly { position: fixed; z-index: 30; background: #19191c; -webkit-transform-origin: 0 0; transform-origin: 0 0; will-change: transform; pointer-events: none;
   -webkit-transition: -webkit-transform .42s cubic-bezier(.45,.05,.25,1), opacity .42s; transition: transform .42s cubic-bezier(.45,.05,.25,1), opacity .42s; }
+/* escolha pronta: os 3 CDs tomam a tela */
+.done .crate-wrap, .done .ledge { display: none; }
+.done .tray { flex: 1; height: auto; min-height: 0; flex-wrap: wrap; align-content: center; justify-content: space-between; padding: 0 8px; }
+.done .tr-c { order: -1; flex: none; width: 100%; margin-bottom: 26px; }
+.done .tr-l, .done .tr-r { width: auto; flex-direction: row; align-items: center; }
+.done .tr-h { margin: 0 18px; min-height: 0; max-width: none; }
+.done .tr-r { flex-direction: row-reverse; }
+.done .tr-r .btn, .done .tr-r .fbtn { margin: 0 0 0 10px; }
+.done .tr-s { width: 376px; width: min(31vw, 50vh); margin: 0 1vw; }
+.done .tr-s .dc-cv { width: 100%; height: auto; padding-bottom: 89.3%; }
+.done .tr-s .dc-cv:before { width: 7.2%; }
+.done .tr-s .dc-cv img { left: 8.9%; top: 2.7%; width: 84%; height: 94%; }
+.done .tr-s .t { font-size: 18px; margin-top: 12px; }
+.done .tr-s .a { font-size: 14px; margin-top: 3px; }
+.done .tr-s .sw { width: 52px; height: 52px; border-radius: 26px; right: 9%; bottom: 5%; }
+
+/* ---------- fila misturada ---------- */
+.queue { bottom: 84px; display: flex; align-items: stretch; padding: 14px 26px 0 30px; }
+.queue .al-art { width: 44%; }
+.queue .al-disc { -webkit-transition: none; transition: none; }
+.qu-info { flex: 1; min-width: 0; display: flex; flex-direction: column; padding-left: 26px; }
+.qu-head { flex: none; display: flex; align-items: center; height: 56px; margin-bottom: 6px; }
+.qu-title { flex: 1; min-width: 0; font-size: 24px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qu-head .fbtn { margin: 0; }
+.trk.qt { height: 64px; }
+.qt img { width: 48px; height: 48px; border-radius: 3px; background: #222; margin-right: 14px; flex: none; object-fit: cover; }
+.qt .nm i { display: block; font-style: normal; font-size: 13px; color: var(--mut); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 1000px) { .tr-l, .tr-r { width: 130px; } .tr-s { margin: 0 4px; } }
 .dot { width: 10px; height: 10px; border-radius: 5px; margin-right: 8px; flex: none; }
 

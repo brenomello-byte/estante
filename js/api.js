@@ -139,10 +139,11 @@ var Api = (function () {
       return req('PUT', '/me/player/play' + dev(deviceId), { context_uri: ctx, offset: { position: pos || 0 }, position_ms: 0 });
     },
     // várias músicas em sequência (ex.: os 3 CDs do mood)
-    playTracks: function (deviceId, uris) {
-      return req('PUT', '/me/player/play' + dev(deviceId), { uris: uris.slice(0, 300), position_ms: 0 });
+    playTracks: function (deviceId, uris, pos) {
+      return req('PUT', '/me/player/play' + dev(deviceId), { uris: uris, offset: { position: pos || 0 }, position_ms: 0 });
     },
     resume: function (deviceId) { return req('PUT', '/me/player/play' + dev(deviceId)); },
+    shuffle: function (on) { return req('PUT', '/me/player/shuffle?state=' + !!on); },
     pause: function () { return req('PUT', '/me/player/pause'); },
     next: function () { return req('POST', '/me/player/next'); },
     prev: function () { return req('POST', '/me/player/previous'); },

@@ -52,6 +52,10 @@ var Store = (function () {
     moment: function () { return get('moment', null); },
     setMoment: function (m) { set('moment', m); },
 
+    // última fila misturada: { m: mood, list: [{ name, ms, uri, al: id do álbum }] }
+    mix: function () { return get('mix', null); },
+    setMix: function (m) { set('mix', m); },
+
     shelves: function () { return get('shelves', []); },
     addShelf: function (name) {
       var s = get('shelves', []);
