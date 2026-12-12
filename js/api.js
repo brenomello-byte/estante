@@ -1,7 +1,10 @@
 // Chamadas à Web API do Spotify.
 var Api = (function () {
   var BASE = 'https://api.spotify.com/v1';
+  // a busca com market=from_token exige uma permissão a mais; usamos o país direto
+  var MARKET = 'BR';
 
+  function norm(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim(); }
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
   function mapAlbum(a, addedAt) {
@@ -16,6 +19,9 @@ var Api = (function () {
       year: (a.release_date || '').slice(0, 4),
       n: a.total_tracks || 0,
       uri: a.uri,
+      type: a.album_type || '',
+      artist1: a.artists && a.artists[0] ? a.artists[0].name : '',
+      artistId: a.artists && a.artists[0] ? a.artists[0].id : '',
       img: mid,
       big: big,
       sm: sm,
@@ -64,13 +70,32 @@ var Api = (function () {
       return out;
     },
     search: async function (q) {
-      var path = '/search?type=album&limit=20&market=from_token&q=' + encodeURIComponent(q);
+      var path = '/search?type=album&limit=20&market=' + MARKET + '&q=' + encodeURIComponent(q);
       var j;
       try { j = await req('GET', path); } catch (e) {
         if (e.status === 400) j = await req('GET', path.replace('limit=20', 'limit=10'));
         else throw e;
       }
       return ((j && j.albums && j.albums.items) || []).filter(Boolean).map(function (a) { return mapAlbum(a); });
+    },
+    // álbuns de um artista pelo nome (os mais populares primeiro), só do artista principal
+    albumsByArtist: async function (name) {
+      var j = await req('GET', '/search?type=album&limit=10&market=' + MARKET + '&q=' + encodeURIComponent('artist:"' + name.replace(/"/g, '') + '"'));
+      var n = norm(name);
+      return ((j && j.albums && j.albums.items) || []).filter(function (a) {
+        return a && a.album_type === 'album' && a.artists && a.artists[0] && norm(a.artists[0].name) === n;
+      }).map(function (a) { return mapAlbum(a); });
+    },
+    artistAlbums: async function (id) {
+      var j = await req('GET', '/artists/' + id + '/albums?include_groups=album&limit=10&market=from_token');
+      return ((j && j.items) || []).filter(Boolean).map(function (a) { return mapAlbum(a); });
+    },
+    newReleases: async function () {
+      var j = await req('GET', '/search?type=album&limit=10&market=' + MARKET + '&q=' + encodeURIComponent('tag:new'));
+      return ((j && j.albums && j.albums.items) || []).filter(function (a) { return a && a.album_type === 'album'; }).map(function (a) { return mapAlbum(a); });
+    },
+    setVolume: function (pct, deviceId) {
+      return req('PUT', '/me/player/volume?volume_percent=' + Math.round(pct) + (deviceId ? '&device_id=' + encodeURIComponent(deviceId) : ''));
     },
     album: async function (id) {
       var a = await req('GET', '/albums/' + id + '?market=from_token');

@@ -30,6 +30,7 @@
   <header class="top">
     <div class="brand">Minha estante</div>
     <div class="chips" id="chips"></div>
+    <button class="hbtn" id="bDisc"></button>
     <button class="ibtn" id="bFind" aria-label="Buscar na estante"></button>
     <button class="ibtn" id="bAdd" aria-label="Adicionar álbum"></button>
     <button class="ibtn" id="bMenu" aria-label="Menu"></button>
@@ -48,12 +49,22 @@
     <div class="mini-disc" id="miniDisc"></div>
     <button class="lcd mono" id="lcd"><span id="lcdTrack">--</span><span id="lcdText" class="lcd-text">Nada tocando</span><span id="lcdTime">--:--</span></button>
     <button class="dev mono" id="bDevice"><span id="devIcon"></span><span id="devName">escolher aparelho</span></button>
+    <div class="vol"><button class="ibtn" id="bVol" aria-label="Volume"></button><input type="range" id="vol" min="0" max="100" step="1" value="50" aria-label="Volume" disabled></div>
     <div class="ctrls">
       <button class="ibtn big" id="bPrev" aria-label="Faixa anterior"></button>
       <button class="ibtn big play" id="bPlay" aria-label="Tocar ou pausar"></button>
       <button class="ibtn big" id="bNext" aria-label="Próxima faixa"></button>
     </div>
   </footer>
+</div>
+
+<div id="discover" class="screen dc" hidden>
+  <div class="dc-head">
+    <button class="back" id="bDcBack"><span id="dcBackIcon"></span>Estante</button>
+    <div class="dc-title" id="dcTitle">Descobrir</div>
+    <div class="field dc-find"><input id="dcFind" type="search" placeholder="Buscar álbum ou artista no Spotify" autocomplete="off"><button class="btn primary" id="bDcFind">Buscar</button></div>
+  </div>
+  <div class="dc-body" id="dcBody"></div>
 </div>
 
 <div id="album" class="screen album" hidden>
@@ -67,7 +78,9 @@
     <div class="al-meta mono" id="alMeta"></div>
     <div class="al-actions">
       <button class="btn primary" id="bAlPlay"></button>
+      <button class="btn" id="bAlAdd" hidden></button>
       <button class="btn" id="bAlShelf"></button>
+      <button class="btn" id="bAlSimilar"></button>
       <button class="btn" id="bAlRemove" hidden></button>
     </div>
     <div class="tracks" id="alTracks"></div>
@@ -81,6 +94,7 @@
 <script src="js/icons.js"></script>
 <script src="js/auth.js"></script>
 <script src="js/api.js"></script>
+<script src="js/similar.js"></script>
 <script src="js/demo.js"></script>
 <script src="js/store.js"></script>
 <script src="js/app.js"></script>

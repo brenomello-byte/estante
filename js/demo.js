@@ -32,8 +32,8 @@ var Demo = (function () {
     return out;
   }
   var devices = [
-    { id: 'tv', name: 'Mi Box da sala', type: 'TV', is_active: false },
-    { id: 'pc', name: 'Computador', type: 'Computer', is_active: false }
+    { id: 'tv', name: 'Mi Box da sala', type: 'TV', is_active: false, volume_percent: 60, supports_volume: true },
+    { id: 'pc', name: 'Computador', type: 'Computer', is_active: false, volume_percent: 45, supports_volume: true }
   ];
   var st = null; // { device, album, pos, startedAt, base, playing }
 
@@ -68,6 +68,15 @@ var Demo = (function () {
         return later(a ? tracks(a) : []);
       },
       devices: function () { return later(devices.slice()); },
+      albumsByArtist: function (name) { return later(albums.filter(function (a) { return a.artist === name; }).map(function (a) { var b = JSON.parse(JSON.stringify(a)); b.id = 'x' + a.id; return b; })); },
+      artistAlbums: function () { return later(albums.slice(0, 6)); },
+      newReleases: function () { return later(albums.slice(8, 18)); },
+      similarArtists: function (name) {
+        var seen = {}, out = [];
+        albums.forEach(function (a) { if (a.artist !== name && !seen[a.artist]) { seen[a.artist] = 1; out.push(a.artist); } });
+        return later(out.slice(0, 8));
+      },
+      setVolume: function (v) { if (st && st.device) st.device.volume_percent = v; return later(null); },
       player: function () { return later(state()); },
       play: function (devId, uri, pos) {
         var d = findDev(devId);

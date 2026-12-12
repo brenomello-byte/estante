@@ -61,6 +61,11 @@
     $('bAlPlay').innerHTML = ICON('play') + 'Tocar CD';
     $('bAlShelf').innerHTML = ICON('shelf') + 'Prateleiras';
     $('bAlRemove').innerHTML = ICON('trash') + 'Tirar da estante';
+    $('bAlAdd').innerHTML = ICON('plus') + 'Pôr na estante';
+    $('bAlSimilar').innerHTML = ICON('spark') + 'Parecidos';
+    $('bDisc').innerHTML = ICON('compass') + 'Descobrir';
+    $('dcBackIcon').innerHTML = ICON('back');
+    $('bVol').innerHTML = ICON('vol');
     $('devIcon').innerHTML = ICON('tv');
     bindEvents();
 
@@ -77,6 +82,7 @@
     S.started = false;
     $('app').hidden = true;
     $('album').hidden = true;
+    $('discover').hidden = true;
     $('login').hidden = false;
     if (msg) $('loginMsg').textContent = msg;
     $('bLogin').hidden = !!noButton;
@@ -384,6 +390,7 @@
     $('devName').textContent = dev ? dev.name : 'escolher aparelho';
     $('devIcon').innerHTML = ICON(devIcon(dev && dev.type));
     syncAlbum();
+    renderVol();
   }
   function tick() {
     var st = S.player, it = st && st.item;
@@ -473,7 +480,11 @@
     $('alDiscFace').style.backgroundImage = 'url("' + (a.big || a.img) + '")';
     $('alTitle').textContent = a.name;
     $('alMeta').textContent = [a.artist, a.year, a.n + ' faixas'].filter(Boolean).join('  ·  ');
+    var mine = inShelf(a.id);
+    $('bBack').lastChild.nodeValue = dc.open ? 'Voltar' : 'Estante';
     $('bAlRemove').hidden = !Store.isExtra(a.id);
+    $('bAlAdd').hidden = mine;
+    $('bAlShelf').hidden = !mine;
     var disc = $('alDisc');
     disc.classList.remove('out');
     $('album').hidden = false;
@@ -489,7 +500,7 @@
     S.album = null;
     $('album').hidden = true;
     $('alDiscFace').classList.remove('spin');
-    if (!fromPop && history.state && history.state.al) history.back();
+    if (!fromPop && history.state && history.state.al) { S.ignorePop = true; history.back(); }
   }
   function layoutAlbum() {
     var art = $('alArt'), h = art.clientHeight, w = art.clientWidth;
@@ -527,6 +538,160 @@
     Array.prototype.forEach.call($('alTracks').children, function (b) {
       if (b.classList.contains('trk')) b.classList.toggle('on', b.getAttribute('data-u') === cur);
     });
+  }
+
+  // ---------- volume (do aparelho que está tocando) ----------
+  var vol = { t: 0, want: -1, busyUntil: 0, prev: 40 };
+  function playerDev() { return (S.player && S.player.device) || null; }
+  function paintVol(v) {
+    var r = $('vol');
+    if (v != null) { r.value = v; r.style.setProperty('--v', v + '%'); }
+    $('bVol').innerHTML = ICON(v === 0 ? 'mute' : 'vol');
+  }
+  function renderVol() {
+    if (Date.now() < vol.busyUntil) return;
+    var d = playerDev(), v = d && d.volume_percent != null ? d.volume_percent : null;
+    $('vol').disabled = !d || d.supports_volume === false;
+    paintVol(v);
+  }
+  function setVol(v) {
+    var d = playerDev();
+    if (!d) { openDevices(null, 'Escolha um aparelho para controlar o volume.'); return; }
+    if (d.supports_volume === false) { toast('Este aparelho não deixa mudar o volume pelo app.'); return; }
+    v = Math.max(0, Math.min(100, Math.round(v)));
+    vol.busyUntil = Date.now() + 2500;
+    d.volume_percent = v;
+    paintVol(v);
+    vol.want = v;
+    if (vol.t) return; // já tem um envio marcado: ele leva o valor mais novo
+    vol.t = setTimeout(function () {
+      vol.t = 0;
+      api.setVolume(vol.want, d.id).then(function () { vol.busyUntil = Date.now() + 1500; }, function (e) {
+        vol.busyUntil = 0;
+        if (e && e.status === 403) toast('Este aparelho não deixa mudar o volume pelo app.');
+        else handleErr(e);
+      });
+    }, 220);
+  }
+
+  // ---------- descobrir ----------
+  var dc = { open: false, gen: 0, map: {} };
+  function inShelf(id) { for (var i = 0; i < S.all.length; i++) if (S.all[i].id === id) return true; return false; }
+  function mainArtist(a) { return a.artist1 || String(a.artist || '').split(', ')[0]; }
+  function shuffle(l) {
+    for (var i = l.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = l[i]; l[i] = l[j]; l[j] = t; }
+    return l;
+  }
+  function similarNames(name) { return DEMO ? api.similarArtists(name) : Similar.artists(name); }
+
+  function showDiscover(replace) {
+    if (dc.open) return;
+    dc.open = true;
+    $('discover').hidden = false;
+    if (replace) history.replaceState({ dc: 1 }, ''); else history.pushState({ dc: 1 }, '');
+  }
+  function closeDiscover(fromPop) {
+    if (!dc.open) return;
+    dc.open = false;
+    dc.gen++;
+    $('discover').hidden = true;
+    if (!fromPop && history.state && history.state.dc) { S.ignorePop = true; history.back(); }
+  }
+
+  function secHtml(id, title) {
+    return '<section class="dc-sec" id="' + id + '"><h3>' + esc(title) + '</h3><div class="dc-row"><div class="msg">Procurando…</div></div></section>';
+  }
+  function fillSec(id, list, emptyMsg) {
+    var sec = $(id);
+    if (!sec) return;
+    var row = sec.querySelector('.dc-row'), seen = {};
+    list = list.filter(function (a) { var k = norm(mainArtist(a) + '|' + a.name.replace(/\s*[\(\[].*$/, '')); if (seen[k]) return false; seen[k] = 1; return true; });
+    if (!list.length) { row.innerHTML = '<div class="msg">' + esc(emptyMsg || 'Nada encontrado.') + '</div>'; return; }
+    row.innerHTML = list.map(function (a) {
+      dc.map[a.id] = a;
+      return '<button class="dc-al" data-id="' + esc(a.id) + '"><span class="dc-cv"><img src="' + esc(a.img) + '" alt=""></span>' +
+        '<span class="t">' + esc(a.name) + '</span><span class="a">' + esc(a.artist) + (a.year ? ' · ' + esc(a.year) : '') + '</span>' +
+        (inShelf(a.id) ? '<span class="have">na estante</span>' : '') + '</button>';
+    }).join('');
+  }
+  // o álbum mais popular de cada artista da lista (3 buscas por vez)
+  function albumsFromArtists(names, max, skip) {
+    names = names.slice(0, max);
+    var out = [], i = 0;
+    function worker() {
+      if (i >= names.length) return Promise.resolve();
+      var k = i++;
+      return api.albumsByArtist(names[k]).then(function (l) {
+        out[k] = l.filter(function (a) { return !skip[a.id]; })[0] || null;
+      }, function () { out[k] = null; }).then(worker);
+    }
+    return Promise.all([worker(), worker(), worker()]).then(function () { return out.filter(Boolean); });
+  }
+
+  function discoverHome() {
+    showDiscover();
+    var g = ++dc.gen, arts = {}, skip = {};
+    S.all.forEach(function (a) { arts[mainArtist(a)] = 1; skip[a.id] = 1; });
+    // tenta até 6 artistas da estante, até achar 3 com artistas parecidos
+    var names = shuffle(Object.keys(arts).filter(Boolean)).slice(0, 6), found = 0;
+    $('dcTitle').textContent = 'Descobrir';
+    $('dcBody').innerHTML = '<div class="msg dc-wait" id="dcWait">Procurando discos parecidos com os seus…</div>' + secHtml('dcnew', 'Lançamentos');
+    $('dcBody').scrollTop = 0;
+    var p = Promise.resolve();
+    names.forEach(function (n, i) {
+      p = p.then(function () {
+        if (g !== dc.gen || found >= 3) return null;
+        return similarNames(n).then(function (sim) {
+          if (g !== dc.gen || !sim.length) return null;
+          return albumsFromArtists(sim, 10, skip).then(function (l) {
+            if (g !== dc.gen || found >= 3 || l.length < 2) return;
+            found++;
+            l.forEach(function (a) { skip[a.id] = 1; });
+            var wait = $('dcWait');
+            wait.insertAdjacentHTML('beforebegin', secHtml('dcs' + i, 'Parecido com ' + n));
+            fillSec('dcs' + i, l);
+          });
+        }, noop);
+      });
+    });
+    p.then(function () {
+      if (g !== dc.gen) return;
+      var wait = $('dcWait');
+      if (!wait) return;
+      if (found) wait.parentNode.removeChild(wait);
+      else wait.textContent = S.all.length ? 'Não consegui achar discos parecidos agora. Tente mais tarde, ou abra um CD e toque em "Parecidos".' : 'Adicione CDs à estante para receber sugestões.';
+    });
+    api.newReleases().then(function (l) { if (g === dc.gen) fillSec('dcnew', l); },
+      function (e) { if (g === dc.gen) fillSec('dcnew', [], errMsg(e)); });
+  }
+
+  function discoverSimilar(a, replace) {
+    showDiscover(replace);
+    var g = ++dc.gen, name = mainArtist(a), skip = {};
+    skip[a.id] = 1;
+    $('dcTitle').textContent = 'Parecidos com ' + a.name;
+    $('dcBody').innerHTML = secHtml('dcsim', 'Artistas parecidos com ' + name) + secHtml('dcmore', 'Mais de ' + name);
+    $('dcBody').scrollTop = 0;
+    var more = a.artistId && !DEMO ? api.artistAlbums(a.artistId) : api.albumsByArtist(name);
+    more.then(function (l) {
+      if (g === dc.gen) fillSec('dcmore', l.filter(function (x) { return !skip[x.id] && norm(x.name) !== norm(a.name); }), 'Não achei outros álbuns de ' + name + '.');
+    }, function (e) { if (g === dc.gen) fillSec('dcmore', [], errMsg(e)); });
+    similarNames(name).then(function (sim) {
+      if (g !== dc.gen) return null;
+      if (!sim.length) { fillSec('dcsim', [], 'Não achei artistas parecidos com ' + name + '.'); return null; }
+      return albumsFromArtists(sim, 14, skip).then(function (l) { if (g === dc.gen) fillSec('dcsim', l, 'Não achei álbuns parecidos.'); });
+    }, function () { if (g === dc.gen) fillSec('dcsim', [], 'Não consegui buscar parecidos agora. Tente mais tarde.'); });
+  }
+
+  function discoverSearch() {
+    var q = $('dcFind').value.trim();
+    if (!q) { $('dcFind').focus(); return; }
+    $('dcFind').blur();
+    var g = ++dc.gen;
+    $('dcTitle').textContent = 'Busca';
+    $('dcBody').innerHTML = secHtml('dcq', 'Resultados para "' + q + '"');
+    api.search(q).then(function (l) { if (g === dc.gen) fillSec('dcq', l, 'Nada encontrado para "' + q + '".'); },
+      function (e) { if (g === dc.gen) fillSec('dcq', [], errMsg(e)); });
   }
 
   // ---------- janelas ----------
@@ -796,15 +961,48 @@
       if (e.target === this || e.target.closest('[data-close]')) closeSheet();
     });
     window.addEventListener('popstate', function () {
+      if (S.ignorePop) { S.ignorePop = false; return; }
       if (!$('sheet').hidden) closeSheet();
       if (S.album) closeAlbum(true);
+      else if (dc.open) closeDiscover(true);
     });
+    $('bDisc').onclick = function () { discoverHome(); };
+    $('bDcBack').onclick = function () { closeDiscover(); };
+    $('bDcFind').onclick = discoverSearch;
+    $('dcFind').onkeydown = function (e) { if (e.keyCode === 13) discoverSearch(); };
+    $('dcBody').onclick = function (e) {
+      var b = e.target.closest('.dc-al');
+      if (b) openAlbum(dc.map[b.getAttribute('data-id')]);
+    };
+    $('bAlSimilar').onclick = function () {
+      var a = S.album;
+      if (!a) return;
+      if (dc.open) { closeAlbum(); discoverSimilar(a); }
+      else { closeAlbum(true); discoverSimilar(a, true); }
+    };
+    $('bAlAdd').onclick = function () {
+      var a = S.album;
+      if (!a) return;
+      Store.addExtra(a);
+      reloadAll();
+      $('bAlAdd').hidden = true;
+      $('bAlShelf').hidden = false;
+      $('bAlRemove').hidden = false;
+      toast('"' + a.name + '" entrou na estante');
+    };
+    $('vol').oninput = function () { setVol(+this.value); };
+    $('bVol').onclick = function () {
+      var d = playerDev(), v = d && d.volume_percent != null ? d.volume_percent : null;
+      if (v === null) { setVol(50); return; }
+      if (v > 0) { vol.prev = v; setVol(0); } else setVol(vol.prev || 40);
+    };
     window.addEventListener('resize', function () { clearTimeout(layout.t); layout.t = setTimeout(layout, 120); });
     document.addEventListener('visibilitychange', function () { if (!document.hidden) pollPlayer(); });
     document.addEventListener('keydown', function (e) {
       if (e.target.tagName === 'INPUT') return;
       if (!$('sheet').hidden) { if (e.keyCode === 27) closeSheet(); return; }
       if (S.album) { if (e.keyCode === 27 || e.keyCode === 8) closeAlbum(); return; }
+      if (dc.open) { if (e.keyCode === 27) closeDiscover(); return; }
       if (e.keyCode === 37) setFocus(dest - 1);
       else if (e.keyCode === 39) setFocus(dest + 1);
       else if (e.keyCode === 13) openAlbum(S.view[S.focus]);

@@ -38,32 +38,46 @@ svg.i { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-widt
 .crate-wrap { flex: 1; position: relative; min-height: 0; overflow: hidden; }
 .crate { position: absolute; top: 0; left: 0; right: 0; bottom: 0; -webkit-perspective: 1100px; perspective: 1100px;
   -webkit-perspective-origin: 50% 55%; perspective-origin: 50% 55%; touch-action: none; }
-.case { position: absolute; left: 0; bottom: 4px; width: var(--cw); height: var(--ch); background: rgba(255,255,255,.05);
-  border: 1px solid rgba(255,255,255,.3); border-radius: 4px; overflow: hidden; will-change: transform;
+/* ---- caixinha de CD de acrílico (jewel case), baseada na foto: tampa transparente com dobradiça
+   à esquerda, encarte com a capa por baixo, e ~1 cm de espessura (tampa fina + bandeja) ---- */
+.case { position: absolute; left: 0; bottom: 4px; width: var(--cw); height: var(--ch); border-radius: 3px; overflow: hidden; will-change: transform;
+  background: rgba(214,234,238,.08); border: 1px solid rgba(236,250,252,.5);
+  box-shadow: inset 1px 1px 0 rgba(255,255,255,.35), inset -1px -1px 0 rgba(255,255,255,.12), inset 0 0 0 3px rgba(205,230,235,.06);
   -webkit-transition: -webkit-transform .38s cubic-bezier(.2,.7,.3,1); transition: transform .38s cubic-bezier(.2,.7,.3,1); }
 .case.now { -webkit-transition: none; transition: none; }
-/* caixinha de acrílico com espessura (3D): frente + 4 bordas que vão para trás */
-.jc { position: absolute; left: 0; bottom: 6px; width: var(--cw); height: var(--ch);
-  -webkit-transform-style: preserve-3d; transform-style: preserve-3d; will-change: transform; }
-.jc .case { left: 0; top: 0; bottom: auto; will-change: auto; -webkit-transition: none; transition: none;
-  background: rgba(255,255,255,.07); box-shadow: inset 0 0 0 1px rgba(255,255,255,.06); }
-.jc .shade { -webkit-transition: none; transition: none; }
-.ed { position: absolute; box-sizing: border-box; background: rgba(200,210,222,.2); border: 1px solid rgba(255,255,255,.34); }
-.ed-l, .ed-r { top: 0; width: var(--th); height: var(--ch); -webkit-transform-origin: 0 50%; transform-origin: 0 50%;
-  -webkit-transform: rotateY(90deg); transform: rotateY(90deg); }
-.ed-l { left: 0; background: #2a2a2e no-repeat center; background-size: cover; box-shadow: inset 0 0 0 999px rgba(10,10,12,.45); border-color: rgba(255,255,255,.4); }
-.ed-r { left: 100%; background: rgba(190,200,214,.22);
-  background-image: repeating-linear-gradient(0deg, rgba(255,255,255,.12) 0, rgba(255,255,255,.12) 1px, transparent 1px, transparent 5px); }
-.ed-t, .ed-b { left: 0; width: var(--cw); height: var(--th); -webkit-transform-origin: 50% 0; transform-origin: 50% 0;
-  -webkit-transform: rotateX(-90deg); transform: rotateX(-90deg); }
-.ed-t { top: 0; } .ed-b { top: 100%; background: rgba(120,126,136,.3); }
 .case .cov { position: absolute; left: calc(var(--cw) * .095); top: calc(var(--ch) * .035); width: calc(var(--ch) * .93); height: calc(var(--ch) * .93);
   object-fit: cover; background: #222; display: block; }
-.case .hinge { position: absolute; left: 0; top: 0; bottom: 0; width: calc(var(--cw) * .075); background: rgba(255,255,255,.13); border-right: 1px solid rgba(255,255,255,.32); }
-.case .hinge:before, .case .hinge:after { content: ''; position: absolute; left: 22%; right: 22%; height: 2px; background: rgba(255,255,255,.35); top: 16%; }
-.case .hinge:after { top: auto; bottom: 16%; }
-.case .glare { position: absolute; top: -30%; left: 58%; width: 18%; height: 160%; background: rgba(255,255,255,.07); -webkit-transform: rotate(22deg); transform: rotate(22deg); pointer-events: none; }
+/* dobradiça: faixa transparente com um friso e as duas travas (em cima e embaixo) */
+.case .hinge { position: absolute; left: 0; top: 0; bottom: 0; width: calc(var(--cw) * .078);
+  background: linear-gradient(90deg, rgba(225,242,245,.20) 0, rgba(225,242,245,.10) 62%, rgba(255,255,255,.42) 62%, rgba(255,255,255,.42) 70%, rgba(225,242,245,.06) 70%, rgba(225,242,245,.14) 100%);
+  border-right: 1px solid rgba(255,255,255,.5); }
+.case .hinge:before, .case .hinge:after { content: ''; position: absolute; left: 14%; width: 40%; height: 8%; top: 3%; border-radius: 2px;
+  background: rgba(240,252,254,.28); border: 1px solid rgba(255,255,255,.55); box-sizing: border-box; }
+.case .hinge:after { top: auto; bottom: 3%; }
+/* reflexo do plástico */
+.case .glare { position: absolute; top: 0; left: 0; right: 0; bottom: 0; pointer-events: none;
+  background: linear-gradient(118deg, rgba(255,255,255,0) 28%, rgba(255,255,255,.16) 40%, rgba(255,255,255,.04) 49%, rgba(255,255,255,0) 56%, rgba(255,255,255,0) 78%, rgba(255,255,255,.08) 86%, rgba(255,255,255,0) 94%); }
 .case .shade { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: #000; opacity: 0; -webkit-transition: opacity .38s; transition: opacity .38s; pointer-events: none; }
+
+/* na caixa de folhear: a caixinha vira 3D (frente + 4 bordas que vão para trás) */
+.jc { position: absolute; left: 0; bottom: 6px; width: var(--cw); height: var(--ch);
+  -webkit-transform-style: preserve-3d; transform-style: preserve-3d; will-change: transform; }
+.jc .case { left: 0; top: 0; bottom: auto; will-change: auto; -webkit-transition: none; transition: none; }
+.jc .shade { -webkit-transition: none; transition: none; }
+.ed { position: absolute; box-sizing: border-box; }
+/* bordas: na frente a tampa fina (brilhante), um friso, e atrás a bandeja (mais grossa) */
+.ed-l, .ed-r { top: 0; width: var(--th); height: var(--ch); -webkit-transform-origin: 0 50%; transform-origin: 0 50%;
+  -webkit-transform: rotateY(90deg); transform: rotateY(90deg); }
+.ed-r { left: 100%; border-top: 1px solid rgba(255,255,255,.5); border-bottom: 1px solid rgba(255,255,255,.5);
+  background: linear-gradient(90deg, rgba(236,250,252,.55) 0, rgba(215,236,240,.32) 20%, rgba(255,255,255,.75) 21%, rgba(255,255,255,.75) 25%, rgba(190,215,222,.16) 26%, rgba(200,225,230,.24) 88%, rgba(240,252,254,.5) 100%); }
+/* lado da dobradiça: dá para ver a lombada do encarte (cor do álbum) através da bandeja */
+.ed-l { left: 0; background-color: #26262a; background-repeat: no-repeat; background-position: center; background-size: cover;
+  border-top: 1px solid rgba(255,255,255,.45); border-bottom: 1px solid rgba(255,255,255,.45);
+  box-shadow: inset 0 0 0 999px rgba(12,12,14,.42), inset 2px 0 0 rgba(255,255,255,.55), inset -2px 0 0 rgba(255,255,255,.35); }
+.ed-t, .ed-b { left: 0; width: var(--cw); height: var(--th); -webkit-transform-origin: 50% 0; transform-origin: 50% 0;
+  -webkit-transform: rotateX(-90deg); transform: rotateX(-90deg); border-left: 1px solid rgba(255,255,255,.45); border-right: 1px solid rgba(255,255,255,.45);
+  background: linear-gradient(180deg, rgba(236,250,252,.55) 0, rgba(215,236,240,.3) 20%, rgba(255,255,255,.7) 21%, rgba(255,255,255,.7) 25%, rgba(190,215,222,.14) 26%, rgba(200,225,230,.22) 88%, rgba(240,252,254,.45) 100%); }
+.ed-t { top: 0; } .ed-b { top: 100%; }
 .empty { position: absolute; top: 0; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; text-align: center;
   color: var(--mut); font-size: 17px; line-height: 1.6; padding: 0 15%; }
 
@@ -155,3 +169,40 @@ svg.i { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-widt
 .logo .disc { background: var(--acc); }
 .logo-cov { background: var(--acc); }
 .demo-link { color: var(--mut); margin-top: 18px; font-size: 15px; }
+
+/* ---------- botão Descobrir (cabeçalho) ---------- */
+.hbtn { height: 44px; padding: 0 16px 0 12px; border-radius: 22px; border: 1px solid #3a3a40; color: var(--text); display: inline-flex; align-items: center;
+  font-size: 15px; flex: none; margin: 0 8px; white-space: nowrap; }
+.hbtn svg.i { margin-right: 7px; color: var(--acc2); }
+.hbtn:active { opacity: .7; }
+
+/* ---------- volume ---------- */
+.vol { display: flex; align-items: center; flex: none; margin-left: 4px; }
+.vol input { -webkit-appearance: none; appearance: none; width: 130px; height: 36px; background: transparent; margin: 0 6px 0 0; --v: 50%; }
+.vol input:disabled { opacity: .35; }
+.vol input::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--acc2) 0, var(--acc2) var(--v), #3a3a40 var(--v), #3a3a40 100%); }
+.vol input::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; border-radius: 50%; background: var(--text); margin-top: -10px; border: 0; }
+
+/* ---------- tela Descobrir ---------- */
+.dc { display: flex; flex-direction: column; }
+.dc-head { flex: none; display: flex; align-items: center; padding: 14px 24px 10px 18px; }
+.dc-head .back { position: static; flex: none; }
+.dc-title { flex: 1; min-width: 0; font-size: 24px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 0 16px 0 8px; }
+.dc-find { flex: none; width: 46%; margin: 0; }
+.dc-body { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 4px 0 24px; }
+.dc-sec { margin-bottom: 18px; }
+.dc-sec h3 { font-size: 17px; font-weight: 500; margin: 6px 28px 10px; color: var(--text); }
+.dc-row { display: flex; overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; padding: 0 22px 6px; min-height: 60px; }
+.dc-row::-webkit-scrollbar { display: none; }
+.dc-row .msg { padding: 14px 6px; }
+.dc-al { flex: none; width: 168px; margin: 0 6px; text-align: left; display: flex; flex-direction: column; }
+.dc-al:active { opacity: .7; }
+/* mini caixinha de CD */
+.dc-cv { position: relative; display: block; width: 168px; height: 150px; border: 1px solid rgba(236,250,252,.45); border-radius: 3px;
+  background: rgba(214,234,238,.08); box-shadow: inset 1px 1px 0 rgba(255,255,255,.3); overflow: hidden; }
+.dc-cv:before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 12px; background: rgba(225,242,245,.16); border-right: 1px solid rgba(255,255,255,.45); }
+.dc-cv img { position: absolute; left: 15px; top: 4px; width: 141px; height: 141px; object-fit: cover; background: #222; display: block; }
+.dc-al .t { font-size: 14px; margin-top: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dc-al .a { font-size: 12px; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+.dc-al .have { font-size: 11px; color: var(--acc2); margin-top: 3px; }
+.dc-wait { padding: 10px 28px 18px; }
