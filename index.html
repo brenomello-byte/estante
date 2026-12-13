@@ -52,7 +52,9 @@
       <button class="ibtn big" id="bNext" aria-label="Próxima faixa"></button>
     </div>
     <div class="now-r">
-      <button class="ibtn" id="bSound" aria-label="Volume e aparelho de som"></button>
+      <button class="dev" id="bDevice" aria-label="Onde tocar"><span id="devIcon"></span><span id="devName">Escolher aparelho</span></button>
+      <button class="ibtn" id="bVol" aria-label="Sem som"></button>
+      <input class="rng" type="range" id="vol" min="0" max="100" step="1" value="50" aria-label="Volume" disabled>
       <button class="ibtn" id="bPanel" aria-label="Opções da estante"></button>
     </div>
   </footer>
@@ -99,6 +101,21 @@
   <button class="back" id="bQuBack"><span id="quBackIcon"></span>Estante</button>
 </div>
 
+<div id="song" class="screen queue song" hidden>
+  <div class="al-art" id="soArt">
+    <div class="al-disc out"><div class="disc" id="soFace"></div></div>
+    <div class="case"><img class="cov" id="soCov" alt=""><div class="hinge"></div><div class="glare"></div></div>
+  </div>
+  <div class="so-info">
+    <div class="so-title" id="soTitle"></div>
+    <div class="so-meta" id="soMeta"></div>
+    <input class="rng" type="range" id="soPos" min="0" max="1000" step="500" value="0" aria-label="Posição na música">
+    <div class="so-time mono"><span id="soNow">0:00</span><span id="soEnd">0:00</span></div>
+    <div class="so-act"><button class="btn" id="bSoAlbum"></button><button class="btn" id="bSoQueue"></button></div>
+  </div>
+  <button class="back" id="bSoBack"><span id="soBackIcon"></span>Voltar</button>
+</div>
+
 <div id="organize" class="screen dc organize" hidden>
   <div class="dc-head">
     <button class="back" id="bOrBack">Cancelar</button>
@@ -119,12 +136,6 @@
   </div>
   <div class="pn-h">O que mostrar</div>
   <div class="chips" id="chips"></div>
-</div></div>
-
-<div id="sound" class="sheet-bg" hidden><div class="sheet">
-  <div class="sh-head"><div class="sh-title">Som</div><button class="ibtn" data-close="1" aria-label="Fechar" id="bSoundX"></button></div>
-  <div class="vol"><button class="ibtn" id="bVol" aria-label="Sem som"></button><input type="range" id="vol" min="0" max="100" step="1" value="50" aria-label="Volume" disabled></div>
-  <button class="row" id="bDevice"><span id="devIcon"></span><span class="grow" id="devName">Escolher aparelho</span><span class="sub">trocar</span></button>
 </div></div>
 
 <div id="sheet" class="sheet-bg" hidden><div class="sheet" id="sheetBox"></div></div>

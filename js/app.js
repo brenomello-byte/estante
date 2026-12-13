@@ -54,8 +54,10 @@
     $('bAdd').innerHTML = ICON('plus') + 'Adicionar álbum';
     $('bMenu').innerHTML = ICON('menu') + 'Ajustes';
     $('bPanel').innerHTML = ICON('grid');
-    $('bSound').innerHTML = ICON('vol');
-    $('bPanelX').innerHTML = $('bSoundX').innerHTML = ICON('x');
+    $('soBackIcon').innerHTML = ICON('back');
+    $('bSoAlbum').innerHTML = ICON('disc') + 'Ver o álbum';
+    $('bSoQueue').innerHTML = ICON('order') + 'Ver a fila misturada';
+    $('bPanelX').innerHTML = ICON('x');
     $('bFindClose').innerHTML = ICON('x');
     $('bPrev').innerHTML = ICON('prev');
     $('bNext').innerHTML = ICON('next');
@@ -98,10 +100,10 @@
     org = null;
     stage = null;
     $('app').classList.remove('stage', 'done');
-    $('queue').hidden = true;
+    $('queue').hidden = $('song').hidden = true;
+    qu.open = so.open = false;
     $('bPanel').style.visibility = '';
-    qu.open = false;
-    $('panel').hidden = $('sound').hidden = true;
+    $('panel').hidden = true;
     $('login').hidden = false;
     if (msg) $('loginMsg').textContent = msg;
     $('bLogin').hidden = !!noButton;
@@ -483,6 +485,8 @@
     polling = true;
     api.player().then(function (st) {
       polling = false;
+      // logo depois de avançar, o Spotify ainda pode contar o ponto antigo: vale o que a pessoa escolheu
+      if (Date.now() < so.hold && st && st.item && st.item.uri === so.uri && S.player && S.player.item) st.progress_ms = curMs();
       S.player = st;
       S.playerAt = Date.now();
       renderNow();
@@ -515,12 +519,15 @@
     $('devIcon').innerHTML = ICON(devIcon(dev && dev.type));
     syncAlbum();
     syncQueue();
+    syncSong();
     renderVol();
   }
+  function curMs() { var st = S.player; return st.progress_ms + (st.is_playing ? Date.now() - S.playerAt : 0); }
   function tick() {
     var st = S.player, it = st && st.item;
     if (!it) return;
-    var p = st.progress_ms + (st.is_playing ? Date.now() - S.playerAt : 0);
+    var p = curMs();
+    paintPos();
     if (p >= it.duration_ms && st.is_playing && !tick.wait) { tick.wait = true; setTimeout(function () { tick.wait = false; }, 3000); pollSoon(); }
   }
 
@@ -611,6 +618,7 @@
     var disc = $('alDisc');
     disc.classList.remove('out');
     $('album').hidden = false;
+    syncBar();
     layoutAlbum();
     void disc.offsetWidth;
     setTimeout(function () { disc.classList.add('out'); }, 30);
@@ -622,6 +630,7 @@
     if (!S.album) return;
     S.album = null;
     $('album').hidden = true;
+    syncBar();
     $('alDiscFace').classList.remove('spin');
     if (!fromPop && history.state && history.state.al) { S.ignorePop = true; history.back(); }
   }
@@ -643,11 +652,21 @@
       if (S.album === a) box.innerHTML = '<div class="msg">Não consegui carregar as faixas. ' + esc(errMsg(e)) + '</div>';
     });
   }
-  function curUri() { return S.player && S.player.item ? S.player.item.uri : ''; }
+  // a mesma música pode ter outro código no Spotify do Brasil; "linked_from" é o original
+  function isCur(u) { var it = S.player && S.player.item; return !!it && (it.uri === u || !!(it.linked_from && it.linked_from.uri === u)); }
+  // o álbum da música que está tocando, esteja ele na estante ou não
+  function playingAlbum() {
+    var it = S.player && S.player.item, al = it && it.album;
+    if (!al || !al.id) return null;
+    var b = Api.mapAlbum(al), ctx = S.player.context && S.player.context.uri;
+    function k(x) { return norm(mainArtist(x) + '|' + x.name); }
+    return S.all.filter(function (x) { return x.id === b.id || (ctx && x.uri === ctx); })[0] ||
+      S.all.filter(function (x) { return k(x) === k(b); })[0] || b;
+  }
   function renderTracks(a) {
-    var cur = curUri(), h = '';
+    var h = '';
     (S.tracks[a.id] || []).forEach(function (t, i) {
-      h += '<button class="trk' + (t.uri === cur ? ' on' : '') + '" data-i="' + i + '" data-u="' + esc(t.uri) + '">' +
+      h += '<button class="trk' + (isCur(t.uri) ? ' on' : '') + '" data-i="' + i + '" data-u="' + esc(t.uri) + '">' +
         '<span class="n mono">' + pad2(t.n) + '</span><span class="nm">' + esc(t.name) + '</span><span class="d mono">' + mmss(t.ms) + '</span></button>';
     });
     $('alTracks').innerHTML = h || '<div class="msg">Sem faixas.</div>';
@@ -655,12 +674,10 @@
   function syncAlbum() {
     var a = S.album;
     if (!a) return;
-    var it = S.player && S.player.item;
-    var mine = !!(it && it.album && it.album.id === a.id);
+    var p = playingAlbum(), mine = !!p && p.id === a.id;
     $('alDiscFace').classList.toggle('spin', mine && S.player.is_playing);
-    var cur = curUri();
     Array.prototype.forEach.call($('alTracks').children, function (b) {
-      if (b.classList.contains('trk')) b.classList.toggle('on', b.getAttribute('data-u') === cur);
+      if (b.classList.contains('trk')) b.classList.toggle('on', isCur(b.getAttribute('data-u')));
     });
   }
 
@@ -670,7 +687,7 @@
   function paintVol(v) {
     var r = $('vol');
     if (v != null) { r.value = v; r.style.setProperty('--v', v + '%'); }
-    $('bVol').innerHTML = $('bSound').innerHTML = ICON(v === 0 ? 'mute' : 'vol');
+    $('bVol').innerHTML = ICON(v === 0 ? 'mute' : 'vol');
   }
   function renderVol() {
     if (Date.now() < vol.busyUntil) return;
@@ -1217,7 +1234,7 @@
     for (var i = 0; i < mix.list.length; i++) if (same(mix.list[i])) return i;
     return -1;
   }
-  function openQueue() {
+  function openQueue(push) {
     var mix = Store.mix(), md = mix && Moods.get(mix.m), by = {};
     if (!mix) return;
     S.all.forEach(function (a) { by[a.id] = a; });
@@ -1230,20 +1247,20 @@
         '<span class="nm">' + esc(t.name) + '<i>' + esc([a.artist, a.name].filter(Boolean).join(' · ')) + '</i></span><span class="d mono">' + mmss(t.ms) + '</span></button>';
     }).join('');
     $('queue').hidden = false;
-    $('bPanel').style.visibility = 'hidden';
     layoutArt($('quArt'));
     if (!qu.open) {
       qu.open = true;
       // vindo da tela do mood, a fila toma o lugar dela no botão "voltar"
-      if (history.state) history.replaceState({ q: 1 }, ''); else history.pushState({ q: 1 }, '');
+      if (history.state && push !== true) history.replaceState({ q: 1 }, ''); else history.pushState({ q: 1 }, '');
     }
+    syncBar();
     syncQueue(true);
   }
   function closeQueue(fromPop) {
     if (!qu.open) return;
     qu.open = false;
     $('queue').hidden = true;
-    $('bPanel').style.visibility = '';
+    syncBar();
     $('quFace').classList.remove('spin');
     if (!fromPop && history.state && history.state.q) { S.ignorePop = true; history.back(); }
   }
@@ -1263,6 +1280,78 @@
       $('quFace').style.backgroundImage = 'url("' + (a.big || a.img) + '")';
     }
     $('quFace').classList.toggle('spin', i >= 0 && S.player.is_playing);
+  }
+
+  // ---------- tela da música ----------
+  var so = { open: false, drag: false, hold: 0, uri: '', cover: '' };
+  // o botão de opções é da estante: some quando há outra tela por cima
+  function syncBar() { $('bPanel').style.visibility = S.album || qu.open || so.open ? 'hidden' : ''; }
+  function openSong() {
+    if (so.open || !S.player || !S.player.item) return;
+    so.open = true;
+    so.drag = false;
+    $('song').hidden = false;
+    layoutArt($('soArt'));
+    syncBar();
+    history.pushState({ so: 1 }, '');
+    syncSong();
+    pollPlayer();
+  }
+  function closeSong(fromPop) {
+    if (!so.open) return;
+    so.open = false;
+    $('song').hidden = true;
+    $('soFace').classList.remove('spin');
+    syncBar();
+    if (!fromPop && history.state && history.state.so) { S.ignorePop = true; history.back(); }
+  }
+  // sai da música (e do que estava embaixo dela) e abre outra tela no lugar
+  function songTo(fn) {
+    var n = 1 + (S.album ? 1 : 0) + (qu.open ? 1 : 0);
+    closeSong(true); closeAlbum(true); closeQueue(true);
+    S.ignorePop = true;
+    S.afterPop = fn;
+    history.go(-n);
+  }
+  function syncSong() {
+    var it = S.player && S.player.item;
+    if (it && it.uri !== so.uri) { so.uri = it.uri; so.drag = false; so.hold = 0; }
+    if (!so.open) return;
+    $('soFace').classList.toggle('spin', !!(it && S.player.is_playing));
+    $('soPos').disabled = !it;
+    if (!it) return;
+    var al = it.album, im = ((al && al.images) || []).slice().sort(function (x, y) { return (y.width || 0) - (x.width || 0); })[0], url = im ? im.url : '';
+    $('soTitle').textContent = it.name;
+    $('soMeta').textContent = [(it.artists || []).map(function (x) { return x.name; }).join(', '), al && al.name].filter(Boolean).join('  ·  ');
+    if (url !== so.cover) { so.cover = url; $('soCov').src = url; $('soFace').style.backgroundImage = url ? 'url("' + url + '")' : ''; }
+    $('bSoAlbum').hidden = !(al && al.id);
+    $('bSoQueue').hidden = mixAt() < 0;
+    $('soPos').max = it.duration_ms;
+    $('soEnd').textContent = mmss(it.duration_ms);
+    paintPos();
+  }
+  function paintPos(to) {
+    var it = S.player && S.player.item;
+    if (!so.open || !it || (so.drag && to === undefined)) return;
+    var p = Math.max(0, Math.min(it.duration_ms, to === undefined ? curMs() : to)), r = $('soPos');
+    if (to === undefined) r.value = p;
+    r.style.setProperty('--v', (p / it.duration_ms * 100).toFixed(2) + '%');
+    $('soNow').textContent = mmss(p);
+  }
+  function seekTo(ms) {
+    var st = S.player, it = st && st.item;
+    so.drag = false;
+    if (!it) return;
+    ms = Math.round(Math.max(0, Math.min(it.duration_ms - 1000, ms)));
+    var before = curMs(), at = Date.now();
+    st.progress_ms = ms; S.playerAt = at; so.hold = at + 3000;
+    paintPos();
+    api.seek(ms, st.device && st.device.id).then(pollSoon, function (e) {
+      so.hold = 0;
+      if (S.player && S.player.item && S.player.item.uri === it.uri) { S.player.progress_ms = before + (S.player.is_playing ? Date.now() - at : 0); S.playerAt = Date.now(); paintPos(); }
+      if (e && e.status === 403) toast('Este aparelho não deixou mudar o ponto da música.');
+      else handleErr(e, function () { seekTo(ms); });
+    });
   }
 
   // ---------- organizar a ordem dos CDs ----------
@@ -1661,14 +1750,17 @@
     $('bPlay').onclick = togglePlay;
     $('bNext').onclick = function () { cmd(api.next()); };
     $('bPrev').onclick = function () { cmd(api.prev()); };
-    $('lcd').onclick = function () {
-      if (qu.open) { closeQueue(); return; }
-      if (mixAt() >= 0) { openQueue(); return; } // tocando misturado: mostra a fila, não o álbum
-      var it = S.player && S.player.item;
-      if (!it || !it.album) return;
-      var a = S.all.filter(function (x) { return x.id === it.album.id; })[0];
-      if (a) openAlbum(a);
+    $('lcd').onclick = function () { if (so.open) closeSong(); else openSong(); };
+    $('bSoBack').onclick = function () { closeSong(); };
+    $('bSoAlbum').onclick = function () {
+      var al = playingAlbum();
+      if (!al) return;
+      if (S.album && S.album.id === al.id && !qu.open) closeSong(); // já estava aberto embaixo
+      else songTo(function () { openAlbum(al); });
     };
+    $('bSoQueue').onclick = function () { if (qu.open) closeSong(); else songTo(function () { openQueue(true); }); };
+    $('soPos').oninput = function () { so.drag = true; paintPos(+this.value); };
+    $('soPos').onchange = function () { seekTo(+this.value); };
     $('bBack').onclick = function () { closeAlbum(); };
     $('bAlPlay').onclick = function () { if (S.album) playAlbum(S.album, 0); };
     $('bAlShelf').onclick = function () { if (S.album) openShelfPicker(S.album); };
@@ -1688,21 +1780,20 @@
       if (e.target === this || e.target.closest('[data-close]')) closeSheet();
     });
     window.addEventListener('popstate', function () {
-      if (S.ignorePop) { S.ignorePop = false; return; }
-      $('panel').hidden = $('sound').hidden = true;
+      if (S.ignorePop) { var fn = S.afterPop; S.ignorePop = false; S.afterPop = null; if (fn) fn(); return; }
+      $('panel').hidden = true;
       if (!$('sheet').hidden) closeSheet();
-      if (org) closeOrganize(true, true); // o botão voltar também salva
+      if (so.open) closeSong(true);
+      else if (org) closeOrganize(true, true); // o botão voltar também salva
       else if (S.album) closeAlbum(true);
       else if (qu.open) closeQueue(true);
       else if (stage) closeStage(true);
       else if (dc.open) closeDiscover(true);
     });
     $('bPanel').onclick = function () { $('panel').hidden = false; };
-    $('bSound').onclick = function () { $('sound').hidden = false; pollPlayer(); };
     $('bView').onclick = function () { onChip('all'); };
     // qualquer opção tocada fecha a janela e segue
     $('panel').addEventListener('click', function (e) { if (e.target === this || e.target.closest('button')) this.hidden = true; }, true);
-    $('sound').addEventListener('click', function (e) { if (e.target === this || e.target.closest('[data-close], #bDevice')) this.hidden = true; }, true);
     $('bMood').onclick = openMoods;
     $('bMoPlay').onclick = playMoment;
     $('bQuBack').onclick = function () { closeQueue(); };
@@ -1748,12 +1839,13 @@
       if (v === null) { setVol(50); return; }
       if (v > 0) { vol.prev = v; setVol(0); } else setVol(vol.prev || 40);
     };
-    window.addEventListener('resize', function () { clearTimeout(layout.t); layout.t = setTimeout(function () { layout(); layoutOrg(); if (qu.open) layoutArt($('quArt')); }, 120); });
+    window.addEventListener('resize', function () { clearTimeout(layout.t); layout.t = setTimeout(function () { layout(); layoutOrg(); if (qu.open) layoutArt($('quArt')); if (so.open) layoutArt($('soArt')); }, 120); });
     document.addEventListener('visibilitychange', function () { if (!document.hidden) pollPlayer(); });
     document.addEventListener('keydown', function (e) {
       if (e.target.tagName === 'INPUT') return;
-      if (!$('panel').hidden || !$('sound').hidden) { if (e.keyCode === 27) $('panel').hidden = $('sound').hidden = true; return; }
+      if (!$('panel').hidden) { if (e.keyCode === 27) $('panel').hidden = true; return; }
       if (!$('sheet').hidden) { if (e.keyCode === 27) closeSheet(); return; }
+      if (so.open) { if (e.keyCode === 27) closeSong(); return; }
       if (qu.open) { if (e.keyCode === 27) closeQueue(); return; }
       if (stage) { if (e.keyCode === 27) closeStage(); return; }
       if (org) { if (e.keyCode === 27) closeOrganize(false); return; }

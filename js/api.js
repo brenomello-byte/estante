@@ -145,6 +145,9 @@ var Api = (function () {
     resume: function (deviceId) { return req('PUT', '/me/player/play' + dev(deviceId)); },
     shuffle: function (on) { return req('PUT', '/me/player/shuffle?state=' + !!on); },
     pause: function () { return req('PUT', '/me/player/pause'); },
+    seek: function (ms, deviceId) {
+      return req('PUT', '/me/player/seek?position_ms=' + Math.round(ms) + (deviceId ? '&device_id=' + encodeURIComponent(deviceId) : ''));
+    },
     next: function () { return req('POST', '/me/player/next'); },
     prev: function () { return req('POST', '/me/player/previous'); },
     transfer: function (deviceId, play) {

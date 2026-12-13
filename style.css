@@ -97,13 +97,13 @@ svg.i { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-widt
 .np-t b, .np-t i { display: block; font-weight: 400; font-style: normal; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .np-t b { font-size: 16px; }
 .np-t i { font-size: 13px; color: var(--mut); margin-top: 2px; }
-.now-r { flex: 1 1 0; display: flex; justify-content: flex-end; }
+.now-r { flex: 1 1 0; min-width: 0; display: flex; align-items: center; justify-content: flex-end; }
 .now-r .ibtn, .now .ctrls .ibtn:not(.play) { color: #b9b7af; }
 .ctrls { display: flex; align-items: center; margin: 0 24px; flex: none; }
 
 /* ---------- página do álbum ---------- */
 .screen { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: var(--bg); z-index: 20; }
-.album { display: flex; align-items: stretch; padding: 20px 34px 20px 30px; }
+.album { bottom: 84px; display: flex; align-items: stretch; padding: 14px 34px 0 30px; }
 .back { position: absolute; top: 14px; left: 18px; height: 50px; padding: 0 16px 0 6px; color: var(--mut); display: flex; align-items: center; font-size: 17px; z-index: 5; }
 .al-art { position: relative; width: 47%; flex: none; }
 .al-art .case { left: 0; top: 50%; bottom: auto; margin-top: calc(var(--ch) / -2); -webkit-transition: none; transition: none; z-index: 2; background: #19191c; }
@@ -171,11 +171,24 @@ svg.i { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-widt
 .demo-link { color: var(--mut); margin-top: 18px; font-size: 15px; }
 
 /* ---------- volume ---------- */
-.vol { display: flex; align-items: center; flex: none; padding: 10px 0 16px; }
-.vol input { -webkit-appearance: none; appearance: none; flex: 1; min-width: 0; height: 50px; background: transparent; margin: 0 12px; --v: 50%; }
-.vol input:disabled { opacity: .35; }
-.vol input::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--acc2) 0, var(--acc2) var(--v), #3a3a40 var(--v), #3a3a40 100%); }
-.vol input::-webkit-slider-thumb { -webkit-appearance: none; width: 32px; height: 32px; border-radius: 50%; background: var(--text); margin-top: -13px; border: 0; }
+.rng { -webkit-appearance: none; appearance: none; height: 50px; background: transparent; margin: 0; --v: 0%; }
+.rng:disabled { opacity: .35; }
+.rng::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--acc2) 0, var(--acc2) var(--v), #3a3a40 var(--v), #3a3a40 100%); }
+.rng::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; border-radius: 50%; background: var(--text); margin-top: -10px; border: 0; }
+#vol { width: 130px; flex: none; margin: 0 10px 0 2px; }
+.dev { height: 48px; min-width: 0; max-width: 190px; padding: 0 8px; color: #b9b7af; display: flex; align-items: center; font-size: 14px; }
+.dev #devName { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-left: 8px; }
+.dev:active { opacity: .7; }
+
+/* ---------- tela da música ---------- */
+.so-info { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; padding: 0 10px 0 34px; }
+.so-title { font-size: 34px; font-weight: 500; letter-spacing: -.5px; line-height: 1.2; max-height: 82px; overflow: hidden; flex: none; }
+.so-meta { color: var(--mut); font-size: 17px; line-height: 1.35; margin: 10px 0 34px; max-height: 46px; overflow: hidden; flex: none; }
+#soPos { width: 100%; height: 56px; }
+#soPos::-webkit-slider-runnable-track { height: 8px; border-radius: 4px; }
+#soPos::-webkit-slider-thumb { width: 34px; height: 34px; margin-top: -13px; }
+.so-time { display: flex; justify-content: space-between; color: var(--mut); font-size: 15px; }
+.so-act { display: flex; flex-wrap: wrap; margin-top: 34px; }
 
 /* ---------- tela Descobrir ---------- */
 .dc { display: flex; flex-direction: column; }
@@ -292,8 +305,7 @@ svg.i { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-widt
 #panel .chip { background: #26262b; color: var(--text); margin: 0 8px 8px 0; }
 #panel .chip.on { background: var(--text); color: var(--bg); }
 #panel .chip.add { background: none; }
-#sound .row { border: 0; }
-#sound .row svg.i { margin-right: 14px; color: var(--mut); }
 #bView { padding: 0 10px 0 16px; color: var(--mut); border-color: transparent; max-width: 270px; }
 #bView .nm { overflow: hidden; text-overflow: ellipsis; }
 #bView svg.i { margin: 0 0 0 8px; color: var(--mut); width: 17px; height: 17px; }
+@media (max-width: 1000px) { .dev #devName { display: none; } #vol { width: 90px; } .ctrls { margin: 0 10px; } }

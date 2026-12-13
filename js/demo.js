@@ -49,7 +49,7 @@ var Demo = (function () {
     return {
       context: st.q ? null : { uri: a.uri }, device: st.device, is_playing: st.playing, progress_ms: prog,
       item: { name: tr.name, uri: tr.uri, track_number: tr.n, duration_ms: tr.ms,
-        artists: [{ name: a.artist }], album: { id: a.id, name: a.name, images: [{ url: a.img, width: 300 }] } }
+        artists: [{ name: a.artist }], album: { id: a.id, name: a.name, uri: a.uri, total_tracks: a.n, release_date: a.year, artists: [{ name: a.artist }], images: [{ url: a.img, width: 300 }] } }
     };
   }
   function findDev(id) { return devices.filter(function (d) { return d.id === id; })[0]; }
@@ -102,6 +102,7 @@ var Demo = (function () {
       },
       resume: function () { if (st && !st.playing) { st.playing = true; st.startedAt = Date.now(); } return later(null); },
       pause: function () { if (st && st.playing) { st.base += Date.now() - st.startedAt; st.playing = false; } return later(null); },
+      seek: function (ms) { if (st) { st.base = ms; st.startedAt = Date.now(); } return later(null); },
       next: function () {
         if (st && st.q && st.qi < st.q.length - 1) return this.playTracks(st.device.id, st.q, st.qi + 1);
         if (st && st.pos < st.album.n - 1) { st.pos++; st.base = 0; st.startedAt = Date.now(); } return later(null);
